@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme static {
+  --font-sans: "Barlow", system-ui, sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --color-ground: #15191b;
+  --color-panel: #1f2528;
+  --color-raised: #2b3337;
+  --color-line: #39434798;
+  --color-ink: #f4f2ec;
+  --color-dim: #aab3b3;
+  --color-run: #f2704f;
+  --color-lift: #86b8ea;
+  --color-warn: #ffc9b8;
+  --color-quick: #f6dc7a;
+  --color-complex: #dba94c;
+  --color-protein: #e98797;
+  --color-greens: #82c985;
+  --color-fat: #bda9e8;
+  --color-electrolytes: #65cbd8;
+}
+
+@layer base {
+:root { color-scheme: dark; }
+html { background: var(--color-ground); -webkit-text-size-adjust: 100%; }
+html:has(dialog[open]) { overflow: hidden; }
+body { margin: 0; background: var(--color-ground); color: var(--color-ink); font: 16px/1.4 var(--font-sans); overflow-x: clip; }
+* { min-width: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+dialog { max-width: none; max-height: none; border: 0; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; line-height: 1.05; margin: 0; }
+}
+
+dialog::backdrop { background: #0a0c0dcc; }
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] { animation: rise .18s ease-out; }
+  @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+}
+
+@layer components {
+  .field { @apply w-full min-h-11 rounded-lg bg-raised px-3 text-base border border-transparent; }
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-raised px-3.5 text-[15px] font-medium; }
+  .btn-main { @apply inline-flex min-h-12 items-center justify-center gap-1.5 rounded-lg bg-ink px-4 text-base font-semibold text-ground; }
+  .icon-btn { @apply inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-dim; }
+}

@@ -1,0 +1,186 @@
+import { useState } from "react";
+import { addDays, dayShort, monthDay, weekDays, weekOf } from "../domain/dates";
+import { SESSION_NAMES, SESSION_SHORT } from "../domain/defaults";
+import { conflictsFor, isRun } from "../domain/engine";
+import type { AppState, Session, SessionLog, SessionType, TimeSlot } from "../domain/types";
+import * as P from "../state/planner";
+import { store, useStore } from "../state/store";
+import { Check, Icon, Seg, Sheet, sessionColor } from "./kit";
+
+const num = (v: string) => { const n = parseFloat(v.replace(",", ".")); return Number.isFinite(n) && n >= 0 ? n : undefined; };
+export const targetLine = (s: Session) =>
+  [s.miles && `${s.miles} mi`, s.pace, s.hr && (/\d/.test(s.hr) ? `${s.hr} bpm` : `${s.hr} HR`)].filter(Boolean).join("  ·  ");
+
+/** Text field that keeps its own draft and commits on blur, so decimals type cleanly. */
+function LogField({ label, value, onCommit, text }: { label: string; value?: string | number; onCommit: (v: string) => void; text?: boolean }) {
+  const [draft, setDraft] = useState(String(value ?? ""));
+  return (
+    <label className="block text-[13px] text-dim">{label}
+      <input className="field mt-1 text-ink" inputMode={text ? "text" : "decimal"} value={draft}
+        onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft.trim())} />
+    </label>
+  );
+}
+
+export function SessionCard({ s, onEdit, onMove }: { s: Session; onEdit: () => void; onMove: () => void }) {
+  const { app } = useStore();
+  const [open, setOpen] = useState(false);
+  const log = s.log ?? {};
+  const setLog = (p: SessionLog) => {
+    const cur = P.sessionsOn(store.get().app, s.date).find((x) => x.id === s.id) ?? s;
+    store.set(P.updateSession(store.get().app, { ...cur, log: { ...cur.log, ...p } }));
+  };
+  const actual = [log.miles && `${log.miles} mi`, log.pace && `${log.pace}/mi`, log.hr && `${log.hr} bpm`, log.cadence && `${log.cadence} spm`].filter(Boolean).join("  ·  ");
+  const flags = conflictsFor([s], P.sessionsOn(app, addDays(s.date, 1)));
+  const run = isRun(s);
+  return (
+    <article className="overflow-hidden rounded-xl bg-panel">
+      <div className="flex items-start gap-1 pt-3 pr-1 pl-4">
+        <div className="flex-1">
+          <div className="text-[15px] font-semibold" style={{ color: sessionColor(s.type) }}>{s.time} {run ? "run" : s.type === "mobility" ? "mobility" : "lift"}</div>
+          <h3 className="text-[28px]">{SESSION_NAMES[s.type]}</h3>
+          {targetLine(s) && <p className="mt-1 font-display text-xl font-medium">{targetLine(s)}</p>}
+          {s.notes && <p className="mt-1 text-[15px] text-dim">{s.notes}</p>}
+          {actual && <p className="mt-1.5 text-[15px]"><span className="text-dim">Actual </span>{actual}</p>}
+        </div>
+        <Check on={!!log.done} label={`${SESSION_NAMES[s.type]} completed`} onClick={() => setLog({ done: !log.done })} />
+      </div>
+      {flags.map((f) => <Flag key={f} text={f} className="mx-4 mt-2" />)}
+      <div className="flex gap-1 px-2 pt-1 pb-2">
+        <button className="btn bg-transparent px-2" onClick={onMove}><Icon n="move" size={18} />Move</button>
+        <button className="btn bg-transparent px-2" onClick={onEdit}><Icon n="edit" size={18} />Edit</button>
+        {run && <button className="btn ml-auto bg-transparent px-2" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close log" : "Log run"}</button>}
+      </div>
+      {open && (
+        <div className="grid grid-cols-4 gap-2 px-4 pb-4">
+          <LogField label="Miles" value={log.miles} onCommit={(v) => setLog({ miles: num(v), ...(num(v) ? { done: true } : {}) })} />
+          <LogField label="Pace" text value={log.pace} onCommit={(v) => setLog({ pace: v || undefined })} />
+          <LogField label="Avg HR" value={log.hr} onCommit={(v) => setLog({ hr: num(v) })} />
+          <LogField label="Cadence" value={log.cadence} onCommit={(v) => setLog({ cadence: num(v) })} />
+        </div>
+      )}
+    </article>
+  );
+}
+
+export const Flag = ({ text, className = "" }: { text: string; className?: string }) => (
+  <p className={`flex items-center gap-2 rounded-lg bg-run/20 px-2.5 py-1.5 text-[14px] text-warn ${className}`}><Icon n="warn" size={16} /><span>{text}</span></p>
+);
+
+/** Conflicts on `date` and the evening before it. */
+const flagsAround = (app: AppState, date: string) =>
+  [addDays(date, -1), date].flatMap((d) => conflictsFor(P.sessionsOn(app, d), P.sessionsOn(app, addDays(d, 1))));
+
+export function MoveSheet({ s, onClose }: { s: Session; onClose: () => void }) {
+  const { app } = useStore();
+  const week = weekOf(s.date);
+  const commit = (next: AppState, to: string) => {
+    const days = P.affectedDays(s.date, to).map(dayShort).join(", ");
+    store.set(next, `Moved to ${dayShort(to)}. Fueling updated: ${days}`);
+    onClose();
+  };
+  const dayRow = (d: string) => {
+    const here = P.sessionsOn(app, d);
+    if (d === s.date) return (
+      <li key={d} className="flex min-h-14 items-center gap-3 rounded-lg px-3 text-dim"><DayTag d={d} />Scheduled here now</li>
+    );
+    const room = here.length < 2;
+    const flags = room ? flagsAround(P.moveSession(app, s, d), d) : [];
+    return (
+      <li key={d} className="rounded-lg bg-raised">
+        <div className="flex min-h-14 items-center gap-3 pl-3">
+          <DayTag d={d} />
+          <div className="flex flex-1 flex-wrap gap-x-3 text-[15px]">
+            {here.length ? here.map((x) => <span key={x.id} style={{ color: sessionColor(x.type) }}>{SESSION_SHORT[x.type]}</span>) : <span className="text-dim">Open</span>}
+          </div>
+          {room ? <button className="btn mr-1.5 bg-ink text-ground" onClick={() => commit(P.moveSession(app, s, d), d)}>Move here</button> : <span className="pr-3 text-[14px] text-dim">No room</span>}
+        </div>
+        {here.length > 0 && (
+          <div className="flex flex-wrap gap-1 px-1.5 pb-1.5">
+            {here.map((x) => (
+              <button key={x.id} className="btn min-h-11 bg-panel text-[14px]" onClick={() => commit(P.swapSessions(app, s, x), d)}><Icon n="move" size={16} />Swap with {SESSION_SHORT[x.type]}</button>
+            ))}
+          </div>
+        )}
+        {flags.map((f) => <Flag key={f} text={f} className="mx-1.5 mb-1.5" />)}
+      </li>
+    );
+  };
+  return (
+    <Sheet title={`Move ${SESSION_NAMES[s.type]}`} onClose={onClose}>
+      <ul className="space-y-1.5">{weekDays(week).map(dayRow)}</ul>
+      <h3 className="mt-5 mb-2 text-xl">Next week</h3>
+      <ul className="space-y-1.5">{weekDays(addDays(week, 7)).map(dayRow)}</ul>
+    </Sheet>
+  );
+}
+const DayTag = ({ d }: { d: string }) => (
+  <span className="w-14 shrink-0"><b className="block font-display text-lg leading-tight font-semibold text-ink">{dayShort(d)}</b><span className="text-[13px] text-dim">{monthDay(d)}</span></span>
+);
+
+const TYPES = Object.keys(SESSION_NAMES) as SessionType[];
+
+export function EditSheet({ s, onClose }: { s: Session; onClose: () => void }) {
+  const [x, setX] = useState(s);
+  const [miles, setMiles] = useState(String(s.miles ?? ""));
+  const run = isRun(x);
+  const final = (): Session => ({ ...x, miles: run ? num(miles) : undefined, pace: run ? x.pace : undefined, hr: run ? x.hr : undefined });
+  const save = () => {
+    let app = store.get().app;
+    const f = final();
+    const clash = P.sessionsOn(app, s.date).find((o) => o.id !== s.id && o.time === f.time);
+    if (clash) app = P.updateSession(app, { ...clash, time: s.time === f.time ? (f.time === "AM" ? "PM" : "AM") : s.time });
+    store.set(P.updateSession(app, f), "Session saved");
+    onClose();
+  };
+  const setType = (type: SessionType) => {
+    const t = store.get().app.core.targets[type];
+    setX({ ...s, miles: undefined, pace: undefined, hr: undefined, notes: undefined, ...t, type, time: x.time });
+    setMiles(String(t.miles ?? ""));
+  };
+  const makeDefault = () => {
+    const f = final();
+    const app = store.get().app;
+    store.set(P.patchCore(app, { targets: { ...app.core.targets, [f.type]: { miles: f.miles, pace: f.pace, hr: f.hr, notes: f.notes } } }), `New ${SESSION_NAMES[f.type]} default saved`);
+  };
+  return (
+    <Sheet title="Edit session" onClose={onClose}>
+      <div className="space-y-3">
+        <label className="block text-[14px] text-dim">Type
+          <select className="field mt-1 text-ink" value={x.type} onChange={(e) => setType(e.target.value as SessionType)}>
+            {TYPES.map((t) => <option key={t} value={t}>{SESSION_NAMES[t]}</option>)}
+          </select>
+        </label>
+        <Seg label="Time of day" value={x.time} options={[["AM", "Morning"], ["PM", "Afternoon"]]} onChange={(time: TimeSlot) => setX({ ...x, time })} />
+        {run && (
+          <div className="grid grid-cols-3 gap-2">
+            <label className="text-[14px] text-dim">Miles<input className="field mt-1 text-ink" inputMode="decimal" value={miles} onChange={(e) => setMiles(e.target.value)} /></label>
+            <label className="text-[14px] text-dim">Pace<input className="field mt-1 text-ink" placeholder="9:30/mi" value={x.pace ?? ""} onChange={(e) => setX({ ...x, pace: e.target.value || undefined })} /></label>
+            <label className="text-[14px] text-dim">HR<input className="field mt-1 text-ink" placeholder="140–150" value={x.hr ?? ""} onChange={(e) => setX({ ...x, hr: e.target.value || undefined })} /></label>
+          </div>
+        )}
+        <label className="block text-[14px] text-dim">Notes
+          <textarea className="field mt-1 py-2.5 text-ink" rows={3} value={x.notes ?? ""} onChange={(e) => setX({ ...x, notes: e.target.value })} />
+        </label>
+        <button className="btn-main w-full" onClick={save}>Save session</button>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn flex-1" onClick={makeDefault}>Use as default for this type</button>
+          <button className="btn text-warn" onClick={() => { store.set(P.deleteSession(store.get().app, s), `${SESSION_NAMES[s.type]} removed`); onClose(); }}>Remove</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+export function AddSheet({ date, onClose }: { date: string; onClose: () => void }) {
+  return (
+    <Sheet title={`Add to ${dayShort(date)}`} onClose={onClose}>
+      <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+        {TYPES.map((t) => (
+          <li key={t}><button className="btn w-full justify-start" style={{ color: sessionColor(t) }}
+            onClick={() => { store.set(P.addSession(store.get().app, date, t), `${SESSION_NAMES[t]} added to ${dayShort(date)}`); onClose(); }}>{SESSION_NAMES[t]}</button></li>
+        ))}
+      </ul>
+    </Sheet>
+  );
+}
