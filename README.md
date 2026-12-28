@@ -1,6 +1,25 @@
-# Hybrid training planner
+# Hybrid Planner
 
-Training blocks, lifting, running, fueling and supplements in one phone-first app. React, TypeScript, Tailwind, Vite.
+Phone-first planner that ties running, lifting, fueling and supplements to one schedule.
+
+| | |
+|---|---|
+| **Lane** | Internal Products / Apps |
+| **Live** | https://neutralpulsenews.github.io/hybrid-planner/ |
+| **Stack** | React, TypeScript, Tailwind, Vite, installable web app (PWA) |
+| **Run locally** | `npm install`, then `npm run dev` |
+| **Status** | Active |
+
+A Bridgetie Solutions, LLC project.
+
+## Reusable parts
+| Part | Where |
+|---|---|
+| Storage with a swappable sync adapter | `src/storage/`, `src/state/store.ts` |
+| JSON backup and restore | `exportJson`, `parseBackup` in `src/state/planner.ts` |
+| Bottom sheet, segmented control, checkboxes, toast with undo | `src/ui/kit.tsx`, `src/App.tsx` |
+| Offline service worker and manifest | `public/` |
+| Test, build and publish workflow | `.github/workflows/deploy.yml` |
 
 ## Put it on your iPhone with its own icon
 Every push to `main` runs the tests and publishes to GitHub Pages (Settings > Pages > Source: GitHub Actions).
