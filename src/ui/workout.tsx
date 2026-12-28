@@ -6,6 +6,7 @@ import { SESSION_NAMES, slug } from "../domain/defaults";
 import type { Block, Exercise, Feel, LiftItem, Pattern, Session, SetLog } from "../domain/types";
 import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
+import { shareWorkout } from "./share";
 import { Check, Icon, Seg, Sheet } from "./kit";
 
 const unitOf = (e: Exercise) => (e.unit === "reps" ? "" : ` ${e.unit}`);
@@ -60,6 +61,7 @@ export function WorkoutSheet({ id, date, onClose }: { id: string; date: string; 
         </section>
       ))}
       <button className="btn w-full" onClick={() => setPicker({})}><Icon n="plus" size={18} />Add exercise</button>
+      {items.length > 0 && <button className="btn mt-2 w-full" onClick={() => void shareWorkout(s)}><Icon n="share" size={18} />Share this workout</button>}
       {s.type !== "mobility" && items.length > 0 && (
         <section className="mt-6">
           <h3 className="text-xl">How was it?</h3>

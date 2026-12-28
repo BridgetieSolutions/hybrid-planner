@@ -13,12 +13,14 @@ import { SuppCard } from "./ui/supps";
 import { PlanTab, programWeekLabel } from "./ui/plan";
 import { Setup } from "./ui/setup";
 import { FirstWeek, Tour } from "./ui/tour";
-import { InstallGuide, needsInstall } from "./ui/install";
+import { InstallGuide, inPhoneBrowser, needsInstall } from "./ui/install";
+import { AcceptSheet, PasteSheet, SharedLanding } from "./ui/share";
+import { readShare, type SharedWorkout } from "./domain/share";
 import { WorkoutSheet } from "./ui/workout";
 import { proteinRange } from "./domain/body";
 
 type Tab = "today" | "week" | "plan" | "food" | "cart";
-type Modal = { kind: "move" | "edit" | "lift"; s: Session } | { kind: "add"; date: string } | { kind: "data" } | null;
+type Modal = { kind: "move" | "edit" | "lift"; s: Session } | { kind: "add"; date: string } | { kind: "data" } | { kind: "paste" } | null;
 const TABS: [Tab, string][] = [["today", "Today"], ["week", "Week"], ["plan", "Plan"], ["food", "Foods"], ["cart", "Grocery"]];
 
 /** Rolls over when the app is reopened on a new day. */
@@ -42,6 +44,14 @@ export default function App() {
   const { app } = useStore();
   const [setup, setSetup] = useState(false);
   const [install, setInstall] = useState(needsInstall);
+  const [incoming, setIncoming] = useState<SharedWorkout | null>(() => readShare(location.hash));
+  const [landing, setLanding] = useState(() => !!incoming && inPhoneBrowser());
+  const link = useRef(location.href);
+  useEffect(() => {
+    const f = () => { const w = readShare(location.hash); if (w) { link.current = location.href; setIncoming(w); setLanding(inPhoneBrowser()); } };
+    addEventListener("hashchange", f); return () => removeEventListener("hashchange", f);
+  }, []);
+  const doneIncoming = () => { setIncoming(null); if (location.hash) history.replaceState(null, "", location.pathname + location.search); };
   const prev = useRef(today);
   useEffect(() => {
     if (prev.current === today) return;
@@ -53,6 +63,7 @@ export default function App() {
   const goDay = (d: string) => { setDate(d); setTab("today"); };
   const touring = !app.core.tourDone;
   const endTour = useCallback(() => { store.set(P.patchCore(store.get().app, { tourDone: true })); setTab("today"); window.scrollTo(0, 0); }, []);
+  if (landing && incoming) return <SharedLanding w={incoming} link={link.current} onInstall={() => { setLanding(false); setInstall(true); doneIncoming(); }} onHere={() => { setLanding(false); setInstall(false); }} />;
   if (install) return <InstallGuide onContinue={() => setInstall(false)} />;
   if (setup || !app.core.setupDone) return <><Setup onDone={() => { setSetup(false); setTab("plan"); window.scrollTo(0, 0); }} /><ToastBar /></>;
   return (
@@ -75,7 +86,9 @@ export default function App() {
         </div>
       </nav>
       <ToastBar />
-      {touring && !modal && <Tour setTab={(t) => { if (t === "today") setDate(today); if (t === "week") setWeek(weekOf(today)); setTab(t); }} onDone={endTour} />}
+      {incoming && <AcceptSheet w={incoming} onClose={doneIncoming} onAccepted={(d) => { doneIncoming(); setDate(d); setTab("today"); window.scrollTo(0, 0); }} />}
+      {modal?.kind === "paste" && <PasteSheet onClose={close} onFound={(w) => { close(); setIncoming(w); }} />}
+      {touring && !modal && !incoming && <Tour setTab={(t) => { if (t === "today") setDate(today); if (t === "week") setWeek(weekOf(today)); setTab(t); }} onDone={endTour} />}
       {modal?.kind === "move" && <MoveSheet s={modal.s} onClose={close} />}
       {modal?.kind === "lift" && <WorkoutSheet id={modal.s.id} date={modal.s.date} onClose={close} />}
       {modal?.kind === "edit" && <EditSheet s={modal.s} onClose={close} />}
@@ -126,6 +139,7 @@ function Today({ date, today, setDate, open, setTab }: { setTab: (t: Tab) => voi
           {sessions.map((s, i) => <div key={s.id} data-tour={i === 0 ? "session" : undefined}><SessionCard s={s} onEdit={() => open({ kind: "edit", s })} onMove={() => open({ kind: "move", s })} /></div>)}
           {!sessions.length && <p data-tour="session" className="rounded-xl bg-panel p-4 text-dim">No sessions.</p>}
           {sessions.length < 2 && <button className="btn w-full bg-transparent text-dim" onClick={() => open({ kind: "add", date })}><Icon n="plus" size={18} />Add session</button>}
+          <button className="btn w-full bg-transparent text-dim" onClick={() => open({ kind: "paste" })}><Icon n="share" size={18} />Accept a shared workout</button>
           <button onClick={() => setDate(addDays(date, 1))} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-line px-4 py-2 text-left">
             <span className="flex-1"><span className="block text-[14px] text-dim">{date === today ? "Tomorrow" : `Next day, ${dayShort(addDays(date, 1))}`}</span>
               <span className="font-display text-xl font-medium">{next.length ? next.map((s, i) => <span key={s.id}>{i > 0 && " + "}<span style={{ color: sessionColor(s.type) }}>{nameOf(s)}</span></span>) : "Rest"}</span></span>

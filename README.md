@@ -41,6 +41,7 @@ Data stays on that phone, so export a backup from Foods > Settings.
 | `src/domain/program.ts` | Builds a program from the setup answers and works out each week. |
 | `src/domain/portions.ts`, `nutrition.ts` | Suggested portions and the food table behind them. |
 | `src/domain/stats.ts` | Stats screen: every calculation, insight and threshold. |
+| `src/domain/share.ts` | Packs a workout into a link and safely reads one back. |
 | `src/domain/loads.ts` | Weight suggestions from logged sets. |
 | `src/domain/engine.ts` | `computeDayNutrition(todaySessions, tomorrowSessions)` |
 | `src/domain/supplements.ts` | Dose timing |

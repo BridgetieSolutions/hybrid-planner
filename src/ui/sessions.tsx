@@ -6,12 +6,14 @@ import type { AppState, Session, SessionLog, SessionType, TimeSlot } from "../do
 import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
 import { Check, Icon, Seg, Sheet, sessionColor } from "./kit";
+import { nameOf } from "./names";
+import { shareWorkout } from "./share";
 import { LiftSummary, WorkoutSheet, setsDone } from "./workout";
 import { starterItems } from "../domain/program";
 import type { LiftType } from "../domain/types";
 
 const num = (v: string) => { const n = parseFloat(v.replace(",", ".")); return Number.isFinite(n) && n >= 0 ? n : undefined; };
-export const nameOf = (s: Session) => s.title ?? SESSION_NAMES[s.type];
+export { nameOf };
 export const targetLine = (s: Session) =>
   [s.miles && `${s.miles} mi`, s.pace, s.hr && (/\d/.test(s.hr) ? `${s.hr} bpm` : `${s.hr} HR`)].filter(Boolean).join("  ·  ");
 
@@ -41,7 +43,7 @@ export function SessionCard({ s, onEdit, onMove }: { s: Session; onEdit: () => v
     <article className="overflow-hidden rounded-xl bg-panel">
       <div className="flex items-start gap-1 pt-3 pr-1 pl-4">
         <div className="flex-1">
-          <div className="text-[15px] font-semibold" style={{ color: sessionColor(s.type) }}>{s.time} {run ? "run" : s.type === "mobility" ? "mobility" : "lift"}</div>
+          <div className="text-[15px] font-semibold" style={{ color: sessionColor(s.type) }}>{s.time} {run ? "run" : s.type === "mobility" ? "mobility" : "lift"}{s.shared && <span className="font-normal text-dim"> · shared with you</span>}</div>
           <h3 className="text-[28px]">{nameOf(s)}</h3>
           {targetLine(s) && <p className="mt-1 font-display text-xl font-medium">{targetLine(s)}</p>}
           {s.notes && <p className="mt-1 text-[15px] text-dim">{s.notes}</p>}
@@ -54,7 +56,8 @@ export function SessionCard({ s, onEdit, onMove }: { s: Session; onEdit: () => v
       <div className="flex gap-1 px-2 pt-1 pb-2">
         <button className="btn bg-transparent px-2" onClick={onMove}><Icon n="move" size={18} />Move</button>
         <button className="btn bg-transparent px-2" onClick={onEdit}><Icon n="edit" size={18} />Edit</button>
-        {!run && <button className="btn ml-auto bg-ink text-ground" onClick={() => setOpen(true)}>{setsDone(s) ? "Continue" : "Open workout"}</button>}
+        <button className="icon-btn text-ink" aria-label={`Share ${nameOf(s)} with a training partner`} onClick={() => void shareWorkout(s)}><Icon n="share" size={20} /></button>
+        {!run && <button className="btn ml-auto bg-ink text-ground" onClick={() => setOpen(true)}>{setsDone(s) ? "Continue" : "Start"}</button>}
         {run && <button className="btn ml-auto bg-transparent px-2" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close log" : "Log run"}</button>}
       </div>
       {open && !run && <WorkoutSheet id={s.id} date={s.date} onClose={() => setOpen(false)} />}

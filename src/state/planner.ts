@@ -5,6 +5,8 @@ import { computeDayNutrition } from "../domain/engine";
 import { findExercise } from "../domain/exercises";
 import { factsFor } from "../domain/nutrition";
 import { dayTargets, inUnit, suggestPortions } from "../domain/portions";
+import type { SharedWorkout } from "../domain/share";
+import { easyHr, mediumHr } from "../domain/body";
 import type { PastLift } from "../domain/loads";
 import { buildProgram, locate, prescribe, programSessions, starterItems } from "../domain/program";
 import { isRun } from "../domain/engine";
@@ -124,6 +126,26 @@ export const saveWeekAsTemplate = (s: AppState, week: string) =>
 const logged = (x: Session) => !!(x.log && Object.values(x.log).some((v) => v !== undefined && v !== false)) || !!x.items?.some((i) => i.log?.some((l) => l.done));
 
 export const anyLogged = (s: AppState) => Object.values(s.weeks).some((w) => w.sessions?.some(logged));
+
+/** Which workout a shared one would most naturally replace: same kind first, never one that's already logged. */
+export const replaceable = (s: AppState, date: string) => sessionsOn(s, date).filter((x) => !logged(x));
+export function suggestReplace(s: AppState, date: string, type: SessionType): string | null {
+  const free = replaceable(s, date);
+  return (free.find((x) => isRun(x) === isRun({ type })) ?? free[0])?.id ?? null;
+}
+/** Take a shared workout. Sets and reps are the sender's; heart rate and suggested weights are the taker's own. */
+export function acceptShared(s: AppState, w: SharedWorkout, date: string, replaceId: string | null): AppState {
+  const there = sessionsOn(s, date), old = there.find((x) => x.id === replaceId);
+  if ((replaceId && (!old || logged(old))) || there.length - (old ? 1 : 0) >= 2) return s;
+  let next = old ? deleteSession(s, old) : s;
+  const custom = w.custom.filter((e) => !next.core.exercises.some((x) => x.id === e.id));
+  if (custom.length) next = patchCore(next, { exercises: [...next.core.exercises, ...custom] });
+  const age = s.core.profile?.age;
+  const hr = age && w.type === "medium" ? mediumHr(age) : age && w.type === "easy" ? easyHr(age) : w.hr;
+  const x: Session = { id: uid(), date, type: w.type, title: w.title, time: freeTime(there.filter((y) => y !== old), w.time), shared: true,
+    ...(isRun(w) ? { miles: w.miles, pace: w.pace, hr } : { items: w.items.map((i, n) => ({ ...i, id: `s${n}` })) }), notes: w.notes };
+  return setWeekSessions(next, weekOf(date), (all) => [...all, x]);
+}
 
 /** Start a program. Food, supplements and anything already logged stay; unlogged workouts from the start date on are replaced. */
 export function startProgram(s: AppState, profile: Profile, start: string, today: string): AppState {

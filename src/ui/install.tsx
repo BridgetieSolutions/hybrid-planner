@@ -23,6 +23,9 @@ export function needsInstall(): boolean {
   try { return !localStorage.getItem(KEY); } catch { return true; }
 }
 
+/** A phone browser tab, where the installed app's data can't be reached. */
+export const inPhoneBrowser = () => !installed() && !inClaude() && (isIOS || isAndroid);
+
 const ShareGlyph = () => (
   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Share icon"><path d="M12 15V3m0 0L8 7m4-4 4 4M7 10H5.500v10.500h13V10H17" /></svg>
 );

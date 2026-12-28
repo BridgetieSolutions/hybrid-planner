@@ -29,6 +29,7 @@ export interface Session extends SessionTargets {
   time: TimeSlot;
   log?: SessionLog;
   title?: string;
+  shared?: boolean; // accepted from someone else
   items?: LiftItem[];
   /** Where this came from in the program: layout slot + block. */
   slot?: number;
