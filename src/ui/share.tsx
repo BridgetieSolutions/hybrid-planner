@@ -15,7 +15,7 @@ const LIMIT: Record<Limit, string> = { back: "low back", hip: "hips", knee: "kne
 export async function shareWorkout(s: Session) {
   const { app } = store.get();
   const url = shareLink(s, app.core.exercises);
-  const text = `Train with me: ${nameOf(s)}, ${dayLong(s.date)} ${monthDay(s.date)}. Open this to add it to your plan.`;
+  const text = `Train with me: ${nameOf(s)}, ${dayLong(s.date)} ${monthDay(s.date)}. To add it: touch and hold this link, tap Copy, then open Hybrid Planner and tap Accept a shared workout.`;
   if (navigator.share) { try { await navigator.share({ title: `${nameOf(s)}, ${dayShort(s.date)}`, text, url }); } catch { /* closed without sharing */ } return; }
   try { await navigator.clipboard.writeText(`${text} ${url}`); store.say("Workout link copied"); } catch { store.say("Couldn't share from this browser"); }
 }
@@ -79,15 +79,20 @@ function Clash({ app, w, date, pick }: { app: Parameters<typeof P.acceptShared>[
   return next ? <p className="mt-3 flex gap-2 rounded-lg bg-run/20 px-3 py-2 text-[15px] text-warn"><span className="mt-0.5"><Icon n="warn" size={16} /></span><span>You have {nameOf(next)} the next day. Heavy legs may slow you down.</span></p> : null;
 }
 
+/** One tap from the Today screen: if a workout link is already copied, go straight to it. */
+export async function workoutFromClipboard(): Promise<SharedWorkout | null> {
+  try { return readShare(await navigator.clipboard.readText()); } catch { return null; }
+}
+
 /** In the installed app: bring in a workout someone sent. */
 export function PasteSheet({ onClose, onFound }: { onClose: () => void; onFound: (w: SharedWorkout) => void }) {
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
-  const read = (t: string) => { const w = readShare(t); if (w) onFound(w); else setMsg(t.trim() ? "No workout in that. Open the message, copy the whole link, then try again." : "Nothing copied yet. Copy the workout link first."); };
+  const read = (t: string) => { const w = readShare(t); if (w) onFound(w); else setMsg(t.trim() ? /train with me/i.test(t) ? "That copied the words but not the link. Touch and hold the link itself, then tap Copy." : "No workout in that. Touch and hold the workout link, tap Copy, then try again." : "Nothing copied yet. Copy the workout link first."); };
   const paste = async () => { try { read(await navigator.clipboard.readText()); } catch { setMsg("Couldn't read the clipboard. Paste the link in the box instead."); } };
   return (
     <Sheet title="Accept a shared workout" onClose={onClose}>
-      <ol className="m-0 mb-4 list-decimal space-y-1 pl-5 text-[16px]"><li>Tap the link you were sent.</li><li>Tap <b className="font-semibold">Copy for the app</b>.</li><li>Come back here and tap the button below.</li></ol>
+      <ol className="m-0 mb-4 list-decimal space-y-1 pl-5 text-[16px]"><li>In your messages, touch and hold the workout link.</li><li>Tap <b className="font-semibold">Copy</b>.</li><li>Come back here and tap the button below.</li></ol>
       <button className="btn-main w-full" onClick={paste}>Paste workout</button>
       <p role="status" className="mt-2 min-h-5 text-[15px] text-warn">{msg}</p>
       <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); read(text); }}><input className="field" aria-label="Workout link" placeholder="Or paste the link here" value={text} onChange={(e) => setText(e.target.value)} /><button className="btn" disabled={!text.trim()}>Open</button></form>

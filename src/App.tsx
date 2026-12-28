@@ -14,7 +14,7 @@ import { PlanTab, programWeekLabel } from "./ui/plan";
 import { Setup } from "./ui/setup";
 import { FirstWeek, Tour } from "./ui/tour";
 import { InstallGuide, inPhoneBrowser, needsInstall } from "./ui/install";
-import { AcceptSheet, PasteSheet, SharedLanding } from "./ui/share";
+import { AcceptSheet, PasteSheet, SharedLanding, workoutFromClipboard } from "./ui/share";
 import { readShare, type SharedWorkout } from "./domain/share";
 import { WorkoutSheet } from "./ui/workout";
 import { proteinRange } from "./domain/body";
@@ -69,7 +69,7 @@ export default function App() {
   return (
     <>
       <main className="mx-auto max-w-5xl" style={{ paddingLeft: "max(16px, env(safe-area-inset-left, 0px))", paddingRight: "max(16px, env(safe-area-inset-right, 0px))", paddingTop: 12, paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 96px)" }}>
-        {tab === "today" && <Today date={date} today={today} setDate={setDate} open={setModal} setTab={setTab} />}
+        {tab === "today" && <Today date={date} today={today} setDate={setDate} open={setModal} setTab={setTab} take={setIncoming} />}
         {tab === "week" && <Week week={week} setWeek={setWeek} today={today} open={setModal} goDay={goDay} />}
         {tab === "plan" && <PlanTab today={today} setup={() => { setSetup(true); window.scrollTo(0, 0); }} openLift={(s) => setModal({ kind: "lift", s })} />}
         {tab === "food" && <FoodBank open={setModal} />}
@@ -120,7 +120,7 @@ function ToastBar() {
 type Open = (m: Modal) => void;
 const NOUN = { rest: "Rest / easy day", run: "Run day", lift: "Lift day", double: "Double day" };
 
-function Today({ date, today, setDate, open, setTab }: { setTab: (t: Tab) => void; date: string; today: string; setDate: (d: string) => void; open: Open }) {
+function Today({ date, today, setDate, open, setTab, take }: { take: (w: SharedWorkout) => void; setTab: (t: Tab) => void; date: string; today: string; setDate: (d: string) => void; open: Open }) {
   const { app } = useStore();
   const sessions = P.sessionsOn(app, date);
   const next = P.sessionsOn(app, addDays(date, 1));
@@ -139,7 +139,7 @@ function Today({ date, today, setDate, open, setTab }: { setTab: (t: Tab) => voi
           {sessions.map((s, i) => <div key={s.id} data-tour={i === 0 ? "session" : undefined}><SessionCard s={s} onEdit={() => open({ kind: "edit", s })} onMove={() => open({ kind: "move", s })} /></div>)}
           {!sessions.length && <p data-tour="session" className="rounded-xl bg-panel p-4 text-dim">No sessions.</p>}
           {sessions.length < 2 && <button className="btn w-full bg-transparent text-dim" onClick={() => open({ kind: "add", date })}><Icon n="plus" size={18} />Add session</button>}
-          <button className="btn w-full bg-transparent text-dim" onClick={() => open({ kind: "paste" })}><Icon n="share" size={18} />Accept a shared workout</button>
+          <button className="btn w-full bg-transparent text-dim" onClick={async () => { const w = await workoutFromClipboard(); if (w) take(w); else open({ kind: "paste" }); }}><Icon n="share" size={18} />Accept a shared workout</button>
           <button onClick={() => setDate(addDays(date, 1))} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-line px-4 py-2 text-left">
             <span className="flex-1"><span className="block text-[14px] text-dim">{date === today ? "Tomorrow" : `Next day, ${dayShort(addDays(date, 1))}`}</span>
               <span className="font-display text-xl font-medium">{next.length ? next.map((s, i) => <span key={s.id}>{i > 0 && " + "}<span style={{ color: sessionColor(s.type) }}>{nameOf(s)}</span></span>) : "Rest"}</span></span>
