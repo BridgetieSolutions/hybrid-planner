@@ -88,6 +88,7 @@ export const firstSteps = (app: AppState) => [
   { id: "star", done: app.core.foods.filter((f) => f.fav && !f.archived).length >= 5, title: "Star at least 5 foods you eat", why: "Makes every other shortcut faster", go: "food" as const },
   { id: "usual", done: Object.keys(app.core.usual).length > 0, title: "Set one everyday meal", why: "Breakfast is the easy one: pick it, then tap Use every day", go: "fuel" as const },
   { id: "default", done: app.core.combos.length > 0, title: "Build a default day", why: "Start with a run day or a lift day", go: "fuel" as const },
+  { id: "max", done: Object.keys(app.core.maxes).length > 0, title: "Add a max for one big lift", why: "Gives you a starting weight from day one. A recent hard set works too", go: "plan" as const },
   { id: "log", done: P.anyLogged(app), title: "Log your first workout", why: "Suggested weights and Stats start from here", go: "session" as const },
 ];
 
@@ -96,8 +97,8 @@ export function FirstWeek({ setTab }: { setTab: (t: TourTab) => void }) {
   const steps = firstSteps(app), left = steps.filter((s) => !s.done).length;
   if (app.core.checklistHidden || !app.core.tourDone) return null;
   const hide = () => store.set(P.patchCore(app, { checklistHidden: true }));
-  const go = (to: "food" | "fuel" | "session") => {
-    if (to === "food") return setTab("food");
+  const go = (to: "food" | "fuel" | "session" | "plan") => {
+    if (to === "food" || to === "plan") return setTab(to);
     const el = document.querySelector(`[data-tour="${to}"]`);
     if (el) scrollTo({ top: el.getBoundingClientRect().top + scrollY - 16, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };

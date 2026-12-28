@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { BLOCKS, BLOCK_NAMES, EXERCISES, PATTERNS, PATTERN_NAMES, blockFor, customExercise } from "../domain/exercises";
-import { showSets, suggestLoad } from "../domain/loads";
+import { canMax, isEach, showSets, suggestLoad } from "../domain/loads";
 import { estLiftMinutes, options } from "../domain/program";
 import { SESSION_NAMES, slug } from "../domain/defaults";
 import type { Block, Exercise, Feel, LiftItem, Pattern, Session, SetLog } from "../domain/types";
 import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
 import { shareWorkout } from "./share";
+import { MaxSheet } from "./maxes";
 import { Check, Icon, Seg, Sheet } from "./kit";
 
 const unitOf = (e: Exercise) => (e.unit === "reps" ? "" : ` ${e.unit}`);
@@ -93,8 +94,12 @@ function Lift({ item, s, easy, editing, onEdit, onSwap, onLog, onChange, onRemov
   const { app } = useStore();
   const e = P.exerciseOf(app, item.ex);
   const past = P.history(app, item.ex, s.date);
-  const tip = suggestLoad(item, e, past, s.block, easy);
+  const max = P.currentMax(app, item.ex, s.date);
+  const tip = suggestLoad(item, e, past, s.block, easy, max);
+  const [askMax, setAskMax] = useState(false);
+  const own = max && max.source !== "related";
   const weighted = takesWeight(item, e);
+  const hard = ["main", "secondary", "accessory"].includes(item.block);
   const last = past[0] && showSets(past[0].item.log);
   return (
     <article className="rounded-xl bg-raised p-3">
@@ -108,7 +113,9 @@ function Lift({ item, s, easy, editing, onEdit, onSwap, onLog, onChange, onRemov
         <button className="icon-btn" aria-label={`Edit ${e.name}`} aria-expanded={editing} onClick={onEdit}><Icon n="edit" size={18} /></button>
       </div>
       {last && <p className="mt-1 text-[14px] text-dim">Last: {last}</p>}
-      {weighted && tip.why && <p className="mt-1 text-[14px]">{tip.weight !== undefined && <b className="font-semibold">{tip.weight} lb. </b>}<span className="text-dim">{tip.why}</span></p>}
+      {weighted && tip.why && <p className="mt-1 text-[14px]">{tip.weight !== undefined && <b className="font-semibold">{tip.weight} lb{isEach(e) ? " each" : ""}. </b>}<span className="text-dim">{tip.why}</span></p>}
+      {hard && canMax(e) && <button type="button" className="min-h-11 text-[14px] text-dim underline underline-offset-4" onClick={() => setAskMax(true)}>{own ? `Max: ${Math.round(max.w)} lb${isEach(e) ? " each" : ""}` : "Add your max"}</button>}
+      {askMax && <MaxSheet ex={e} onClose={() => setAskMax(false)} />}
       {editing && (
         <div className="mt-3 space-y-2 rounded-lg bg-panel p-2.5">
           <Step label="Sets" v={item.sets} min={1} max={12} set={(sets) => onChange({ sets })} />

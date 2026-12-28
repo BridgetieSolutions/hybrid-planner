@@ -42,7 +42,7 @@ Data stays on that phone, so export a backup from Foods > Settings.
 | `src/domain/portions.ts`, `nutrition.ts` | Suggested portions and the food table behind them. |
 | `src/domain/stats.ts` | Stats screen: every calculation, insight and threshold. |
 | `src/domain/share.ts` | Packs a workout into a link and safely reads one back. |
-| `src/domain/loads.ts` | Weight suggestions from logged sets. |
+| `src/domain/loads.ts` | Weight suggestions from logged sets and one-rep maxes, including the rough shares used for similar lifts. |
 | `src/domain/engine.ts` | `computeDayNutrition(todaySessions, tomorrowSessions)` |
 | `src/domain/supplements.ts` | Dose timing |
 | `src/domain/defaults.ts` | Default week, session targets, food bank, Momentous catalog |

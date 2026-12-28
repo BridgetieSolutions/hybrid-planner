@@ -7,10 +7,10 @@ import { factsFor } from "../domain/nutrition";
 import { dayTargets, inUnit, suggestPortions } from "../domain/portions";
 import type { SharedWorkout } from "../domain/share";
 import { easyHr, mediumHr } from "../domain/body";
-import type { PastLift } from "../domain/loads";
+import { RELATED, RELATED_CUT, canMax, e1rm, type KnownMax, type PastLift } from "../domain/loads";
 import { buildProgram, locate, prescribe, programSessions, starterItems } from "../domain/program";
 import { isRun } from "../domain/engine";
-import type { Amount, AppState, Combo, CoreData, DayPicks, Exercise, Feel, Food, LiftItem, LiftType, MacroSlot, Macro, Pick, Profile, Session, SessionType, TimeSlot, WeekData, WindowId } from "../domain/types";
+import type { Amount, AppState, Combo, CoreData, DayPicks, Exercise, Feel, Food, LiftItem, LiftType, MaxEntry, MacroSlot, Macro, Pick, Profile, Session, SessionType, TimeSlot, WeekData, WindowId } from "../domain/types";
 
 export const emptyWeek = (): WeekData => ({ sessions: null, picks: {}, taken: {}, grocery: [] });
 export const initialState = (): AppState => ({ core: defaultCore(), weeks: {} });
@@ -133,6 +133,33 @@ export function suggestReplace(s: AppState, date: string, type: SessionType): st
   const free = replaceable(s, date);
   return (free.find((x) => isRun(x) === isRun({ type })) ?? free[0])?.id ?? null;
 }
+/** Best current one-rep max: what was entered, or better from recent logged sets. Falls back to a related lift. */
+export const MAX_FRESH_DAYS = 56;
+function ownMax(s: AppState, ex: string, before: string): KnownMax | undefined {
+  const entered = s.core.maxes[ex];
+  const logs = history(s, ex, before).flatMap((p) => {
+    const top = Math.max(0, ...(p.item.log ?? []).filter((l) => l.done && l.w && l.r && l.r <= 12).map((l) => e1rm(l.w!, l.r!, p.item.left ?? 0)));
+    return top > 0 ? [{ w: top, date: p.date, source: "logged" as const }] : [];
+  });
+  const newest = [entered?.date, logs[0]?.date].filter((d): d is string => !!d).sort().at(-1);
+  if (!newest) return undefined;
+  const since = addDays(newest, -MAX_FRESH_DAYS);
+  // A max entered after a log replaces it, so a corrected number sticks.
+  const pool: KnownMax[] = [...(entered && entered.date >= since ? [{ w: entered.w, date: entered.date, source: "entered" as const }] : []), ...logs.filter((l) => l.date >= since && (!entered || l.date > entered.date))];
+  return pool.sort((a, b) => b.w - a.w)[0];
+}
+export function currentMax(s: AppState, exId: string, before: string): KnownMax | undefined {
+  if (!canMax(exerciseOf(s, exId))) return undefined;
+  const own = ownMax(s, exId, before);
+  if (own) return own;
+  for (const [ref, share] of RELATED[exId] ?? []) { const r = ownMax(s, ref, before); if (r) return { w: r.w * share * RELATED_CUT, date: r.date, source: "related", from: exerciseOf(s, ref).name }; }
+  return undefined;
+}
+export const setMax = (s: AppState, exId: string, m: MaxEntry | null): AppState => {
+  const { [exId]: _old, ...rest } = s.core.maxes;
+  return patchCore(s, { maxes: m ? { ...rest, [exId]: m } : rest });
+};
+
 /** Take a shared workout. Sets and reps are the sender's; heart rate and suggested weights are the taker's own. */
 export function acceptShared(s: AppState, w: SharedWorkout, date: string, replaceId: string | null): AppState {
   const there = sessionsOn(s, date), old = there.find((x) => x.id === replaceId);

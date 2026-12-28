@@ -175,7 +175,7 @@ describe("program in the app", () => {
   });
   it("backup round-trips; old backups still load", () => {
     expect(P.parseBackup(P.exportJson(st))).toEqual(JSON.parse(JSON.stringify(st)));
-    const old = JSON.parse(P.exportJson(st0)); for (const k of ["profile", "program", "body", "exercises", "setupDone", "trackAmounts", "usual", "portionSize", "tourDone", "checklistHidden"]) delete old.state.core[k];
+    const old = JSON.parse(P.exportJson(st0)); for (const k of ["profile", "program", "body", "exercises", "setupDone", "trackAmounts", "usual", "portionSize", "tourDone", "checklistHidden", "maxes"]) delete old.state.core[k];
     expect(P.parseBackup(JSON.stringify(old)).core.program).toBeNull();
   });
 });

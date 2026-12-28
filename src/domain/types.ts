@@ -144,6 +144,8 @@ export interface CoreData {
   exercises: Exercise[]; // the user's own
   setupDone: boolean;
   tourDone: boolean;
+  /** One-rep maxes the user entered, by exercise. `set` is the recent set it was worked out from. */
+  maxes: Record<string, MaxEntry>;
   checklistHidden: boolean;
   /** Meals that show up every day from `since` on, until a day's slot is changed. */
   usual: Partial<Record<WindowId, { since: string; foods: Record<string, string[]> }>>;
@@ -179,6 +181,7 @@ export interface Exercise {
   id: string; name: string; pattern: Pattern; equipment: Equipment; level: 1 | 2 | 3; minReps: number;
   stress: Limit[]; unit: Unit; perSide?: boolean; muscles: Partial<Record<Muscle, number>>; custom?: boolean;
 }
+export interface MaxEntry { w: number; date: string; set?: { w: number; r: number } }
 export interface SetLog { w?: number; r?: number; done?: boolean }
 export interface LiftItem {
   id: string; ex: string; block: Block;

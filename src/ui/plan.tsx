@@ -10,6 +10,7 @@ import { Brand, Icon, Seg, Sheet } from "./kit";
 import { Timeline } from "./setup";
 import { StatsView } from "./stats";
 import { setsDone } from "./workout";
+import { MaxList } from "./maxes";
 
 type PlanProps = { today: string; setup: () => void; openLift: (s: Session) => void };
 export function PlanTab(props: PlanProps) {
@@ -66,6 +67,7 @@ function PlanView({ today, setup, openLift }: PlanProps) {
           )}
         </div>
         <div className="space-y-7">
+          <MaxList today={today} />
           {lifts.length > 0 && (
             <section><h2 className="text-[26px]">Hard sets by muscle</h2>
               <p className="mb-3 text-[14px] text-dim">Planned this week. The lighter band is where most people grow and still recover. Running covers part of the leg work.</p>
