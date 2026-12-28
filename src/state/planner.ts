@@ -6,7 +6,7 @@ import { findExercise } from "../domain/exercises";
 import type { PastLift } from "../domain/loads";
 import { buildProgram, locate, prescribe, programSessions, starterItems } from "../domain/program";
 import { isRun } from "../domain/engine";
-import type { Amount, AppState, Combo, CoreData, DayPicks, Exercise, Feel, Food, LiftItem, LiftType, MacroSlot, Macro, Pick, Profile, Session, SessionType, TimeSlot, WeekData } from "../domain/types";
+import type { Amount, AppState, Combo, CoreData, DayPicks, Exercise, Feel, Food, LiftItem, LiftType, MacroSlot, Macro, Pick, Profile, Session, SessionType, TimeSlot, WeekData, WindowId } from "../domain/types";
 
 export const emptyWeek = (): WeekData => ({ sessions: null, picks: {}, taken: {}, grocery: [] });
 export const initialState = (): AppState => ({ core: defaultCore(), weeks: {} });
@@ -42,7 +42,18 @@ function feelBefore(s: AppState, week: string, block: number, slot: number): Fee
 export const sessionsOn = (s: AppState, date: string) =>
   weekSessions(s, weekOf(date)).filter((x) => x.date === date).sort((a, b) => a.time.localeCompare(b.time));
 export const planFor = (s: AppState, date: string) => computeDayNutrition(sessionsOn(s, date), sessionsOn(s, addDays(date, 1)));
-export const picksOn = (s: AppState, date: string): DayPicks => s.weeks[weekOf(date)]?.picks[date] ?? {};
+/** Only what was chosen on this day. An empty list means "cleared on purpose". */
+const ownPicks = (s: AppState, date: string): DayPicks => s.weeks[weekOf(date)]?.picks[date] ?? {};
+/** The day's picks, with everyday meals showing wherever the day hasn't been changed. */
+export function picksOn(s: AppState, date: string): DayPicks {
+  const own = ownPicks(s, date);
+  const meals = Object.values(s.core.usual).filter((u) => u.since <= date);
+  if (!meals.length) return own;
+  const live = new Set(s.core.foods.filter((f) => !f.archived).map((f) => f.id));
+  const out: DayPicks = {};
+  for (const u of meals) for (const [k, ids] of Object.entries(u.foods)) { const ok = ids.filter((id) => live.has(id)); if (ok.length) out[k] = ok.map((foodId) => ({ foodId })); }
+  return { ...out, ...own };
+}
 
 export interface GroceryLine { food: Food; count: number; checked: boolean }
 /** Only slots that exist in the current plan count, so moved workouts never leave stale groceries. */
@@ -193,8 +204,8 @@ export function setAmount(s: AppState, date: string, key: string, foodId: string
 
 type Chooser = (slot: MacroSlot, index: number) => string[];
 /** Fill only the empty slots; never overwrites a pick. */
-function fillDay(s: AppState, date: string, choose: Chooser): AppState {
-  const day = { ...picksOn(s, date) };
+function fillDay(s: AppState, date: string, choose: Chooser, overUsual = false): AppState {
+  const day = { ...(overUsual ? ownPicks(s, date) : picksOn(s, date)) };
   const live = new Set(s.core.foods.filter((f) => !f.archived).map((f) => f.id));
   let changed = false;
   planFor(s, date).windows.flatMap((w) => w.slots).forEach((slot, i) => {
@@ -266,11 +277,34 @@ export function applyCombo(s: AppState, comboId: string, dates: string[], replac
       const near = [...foods].sort((a, b) => Math.abs(at(a[0]) - at(slot.key)) - Math.abs(at(b[0]) - at(slot.key)));
       for (const [, ids] of near) { const hit = byMacro(s, ids, slot.macros)[0]; if (hit) return [hit]; }
       return [];
-    });
+    }, true); // choosing a default day beats an everyday meal
   }, s);
 }
+
+/* everyday meals */
+const mealFoods = (s: AppState, date: string, id: WindowId) => Object.fromEntries(Object.entries(dayFoods(s, date)).filter(([k]) => k.startsWith(`${id}:`)));
+/** Is this day's meal the everyday one? Slots this day doesn't have are ignored. */
+export function isUsual(s: AppState, date: string, id: WindowId): boolean {
+  const u = s.core.usual[id];
+  if (!u || u.since > date) return false;
+  const slots = planFor(s, date).windows.find((w) => w.id === id)?.slots ?? [];
+  const now = mealFoods(s, date, id);
+  return slots.every((x) => (now[x.key] ?? []).join() === (u.foods[x.key] ?? []).join());
+}
+export const setUsual = (s: AppState, date: string, id: WindowId, today: string): AppState => {
+  // Slots only other days have (say, lunch carbs on a rest day) keep what they had.
+  const slots = planFor(s, date).windows.find((w) => w.id === id)?.slots.map((x) => x.key) ?? [];
+  const kept = Object.fromEntries(Object.entries(s.core.usual[id]?.foods ?? {}).filter(([k]) => !slots.includes(k)));
+  return patchCore(s, { usual: { ...s.core.usual, [id]: { since: today, foods: { ...kept, ...mealFoods(s, date, id) } } } });
+};
+/** Stop repeating it. The day on screen keeps the meal. */
+export function stopUsual(s: AppState, date: string, id: WindowId): AppState {
+  const keep = Object.entries(picksOn(s, date)).filter(([k]) => k.startsWith(`${id}:`));
+  const { [id]: _gone, ...usual } = s.core.usual;
+  return keep.reduce((st, [k, v]) => setSlot(st, date, k, v), patchCore(s, { usual }));
+}
 export const clearDay = (s: AppState, date: string) =>
-  patchWeek(s, weekOf(date), (w) => ({ picks: { ...w.picks, [date]: {} } }));
+  patchWeek(s, weekOf(date), (w) => ({ picks: { ...w.picks, [date]: Object.fromEntries(planFor(s, date).windows.flatMap((x) => x.slots.map((y) => [y.key, []]))) } }));
 
 const toggle = (l: string[], x: string) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
 export const toggleGrocery = (s: AppState, week: string, id: string) => patchWeek(s, week, (w) => ({ grocery: toggle(w.grocery, id) }));

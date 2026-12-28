@@ -85,5 +85,5 @@ export const defaultCore = (): CoreData => ({
   foods: structuredClone(DEFAULT_FOODS),
   combos: [],
   supplements: structuredClone(DEFAULT_SUPPLEMENTS),
-  profile: null, program: null, body: [], exercises: [], setupDone: false, trackAmounts: false,
+  profile: null, program: null, body: [], exercises: [], setupDone: false, trackAmounts: false, usual: {},
 });

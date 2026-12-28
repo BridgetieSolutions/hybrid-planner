@@ -2,6 +2,7 @@ import { useState } from "react";
 import { MACRO_NAMES } from "../domain/defaults";
 import { allSlots, carbRank } from "../domain/engine";
 import { UNITS, type AmountUnit, type AppState, type Combo, type DayPlan, type Macro, type MacroSlot, type MealWindow, type Pick } from "../domain/types";
+import { todayKey } from "../domain/dates";
 import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
 import { Check, Dot, Icon, Seg, Sheet, Star, macroColor } from "./kit";
@@ -27,10 +28,18 @@ export function CarbCurve({ plan }: { plan: DayPlan }) {
 }
 
 export function WindowCard({ w, date }: { w: MealWindow; date: string }) {
+  const { app } = useStore();
   const [slot, setSlot] = useState<MacroSlot | null>(null);
+  const picks = P.picksOn(app, date);
+  const has = w.slots.some((s) => picks[s.key]?.length);
+  const usual = has && P.isUsual(app, date, w.id);
+  const toggle = () => store.set(usual ? P.stopUsual(app, date, w.id) : P.setUsual(app, date, w.id, todayKey()), usual ? `${w.label} no longer repeats` : `${w.label} set for every day. Change any day as you go`);
   return (
-    <section className="rounded-xl bg-panel px-1.5 pt-3 pb-1.5">
-      <h3 className="flex items-baseline gap-2 px-2.5 pb-1.5 text-[22px]">{w.label}{w.hint && <span className="font-sans text-[14px] font-normal text-dim">{w.hint}</span>}</h3>
+    <section className="rounded-xl bg-panel px-1.5 pt-1.5 pb-1.5">
+      <div className="flex min-h-11 items-center gap-2 pl-2.5">
+        <h3 className="flex flex-1 items-baseline gap-2 text-[22px]">{w.label}{w.hint && <span className="font-sans text-[14px] font-normal text-dim">{w.hint}</span>}</h3>
+        {has && <button aria-pressed={usual} aria-label={`${w.label}: use every day`} onClick={toggle} className={`flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-[14px] font-medium ${usual ? "text-ink" : "text-dim underline underline-offset-4"}`}>{usual && <Icon n="check" size={16} />}{usual ? "Every day" : "Use every day"}</button>}
+      </div>
       <ul className="space-y-1">{w.slots.map((s) => <SlotRow key={s.key} s={s} date={date} onOpen={() => setSlot(s)} />)}</ul>
       {slot && <PickSheet slot={slot} where={w.label} date={date} onClose={() => setSlot(null)} />}
     </section>
@@ -158,7 +167,7 @@ export function FillBar({ dates, noun, saveFrom }: { dates: string[]; noun: stri
   return (
     <div>
       <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">
-        {app.core.combos.map((c) => <button key={c.id} className="btn shrink-0 bg-ink text-ground" onClick={() => run(P.applyCombo(app, c.id, dates), `${c.name} has nothing for the open slots`)}>{c.name}</button>)}
+        {app.core.combos.map((c) => <button key={c.id} className="btn shrink-0 bg-ink text-ground" onClick={() => { const next = P.applyCombo(app, c.id, dates), n = fillCount(next, dates); if (next === app) store.say(`${c.name} has nothing left to fill`); else store.set(next, `${c.name} used: ${n.filled} of ${n.total} slots filled`); }}>{c.name}</button>)}
         <button className="btn shrink-0" onClick={() => setOpen(true)}>{app.core.combos.length ? "Default days" : "Set up default days"}</button>
         <button className="btn shrink-0" onClick={() => run(P.repeatLastWeek(app, dates), "Nothing picked last week to repeat yet")}>Repeat last week</button>
         <button className="btn shrink-0" onClick={() => run(P.fillFavorites(app, dates), "Star foods in Foods first, then this fills from them")}>Favorites</button>
@@ -180,7 +189,7 @@ export function DefaultDays({ dates, noun, saveFrom, onClose }: { dates: string[
   const use = (c: Combo) => {
     const next = P.applyCombo(app, c.id, dates, mode === "replace");
     const now = fillCount(next, dates);
-    if (mode === "fill" && now.filled === filled) { store.say(now.filled === now.total ? `Every slot in this ${noun} is filled` : `${c.name} has nothing for the open slots`); return; }
+    if (next === app) { store.say(`${c.name} has nothing left to fill`); return; }
     store.set(next, `${c.name} used: ${now.filled} of ${now.total} slots filled`);
     onClose();
   };

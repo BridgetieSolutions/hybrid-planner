@@ -165,6 +165,26 @@ describe("picks and grocery", () => {
     const gone = P.patchFood(st, "oats", { archived: true });
     expect(P.picksOn(P.applyCombo(gone, "a", [tue]), tue)["breakfast:complex"]).toBeUndefined();
   });
+  it("everyday meals show on every day, yield to changes, and never rewrite the past", () => {
+    let st = P.setSlot(P.initialState(), tue, "breakfast:complex", [{ foodId: "oats", eaten: true }]);
+    st = P.setSlot(st, tue, "breakfast:protein", [{ foodId: "eggs" }]);
+    st = P.setSlot(st, fri, "breakfast:protein", [{ foodId: "steak" }]);
+    st = P.setUsual(st, tue, "breakfast", tue);
+    const id = (d: string, k: string, x = st) => P.picksOn(x, d)[k]?.[0];
+    expect(id(mon, "breakfast:protein")).toBeUndefined();
+    expect([id(wed, "breakfast:protein"), id("2027-03-01", "breakfast:complex")]).toEqual([{ foodId: "eggs" }, { foodId: "oats" }]);
+    expect(id(fri, "breakfast:protein")?.foodId).toBe("steak");
+    expect([P.isUsual(st, wed, "breakfast"), P.isUsual(st, fri, "breakfast"), P.isUsual(st, mon, "breakfast")]).toEqual([true, false, false]);
+    expect(P.groceryFor(st, W).find((g) => g.food.id === "eggs")?.count).toBe(5); // Tue to Sun, minus Friday's steak
+    const off = P.setSlot(st, wed, "breakfast:protein", []);
+    expect(id(wed, "breakfast:protein", off)).toBeUndefined(); expect(id(sat, "breakfast:protein", off)?.foodId).toBe("eggs");
+    expect(P.picksOn(P.clearDay(st, wed), wed)["breakfast:protein"]).toEqual([]);
+    const day = P.applyCombo(P.putCombo(st, { id: "r", name: "R", foods: { "breakfast:protein": ["salmon"] } }), "r", [wed, fri]);
+    expect([id(wed, "breakfast:protein", day)?.foodId, id(wed, "breakfast:complex", day)?.foodId, id(fri, "breakfast:protein", day)?.foodId]).toEqual(["salmon", "oats", "steak"]);
+    const stop = P.stopUsual(st, wed, "breakfast");
+    expect([id(wed, "breakfast:protein", stop)?.foodId, id(sat, "breakfast:protein", stop)]).toEqual(["eggs", undefined]);
+    expect(P.parseBackup(P.exportJson(st)).core.usual).toEqual(st.core.usual);
+  });
   it("the default-day editor covers every slot any day can have", () => {
     const keys = new Set(allSlots().flatMap((w) => w.slots.map((s) => s.key)));
     const all: SessionType[] = ["long", "speed", "medium", "easy", "lower", "upper", "full", "mobility"];
