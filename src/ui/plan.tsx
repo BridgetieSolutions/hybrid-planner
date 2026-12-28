@@ -6,11 +6,23 @@ import { EVENTS, GOALS, KINDS, VOLUME } from "../domain/programRules";
 import type { Muscle, Session } from "../domain/types";
 import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
-import { Brand, Icon, Sheet } from "./kit";
+import { Brand, Icon, Seg, Sheet } from "./kit";
 import { Timeline } from "./setup";
+import { StatsView } from "./stats";
 import { setsDone } from "./workout";
 
-export function PlanTab({ today, setup, openLift }: { today: string; setup: () => void; openLift: (s: Session) => void }) {
+type PlanProps = { today: string; setup: () => void; openLift: (s: Session) => void };
+export function PlanTab(props: PlanProps) {
+  const [view, setView] = useState<"plan" | "stats">("plan");
+  return (
+    <>
+      <div className="mx-auto mb-4 max-w-md"><Seg label="Plan or stats" value={view} options={[["plan", "Plan"], ["stats", "Stats"]]} onChange={(v) => { setView(v); window.scrollTo(0, 0); }} /></div>
+      {view === "plan" ? <PlanView {...props} /> : <StatsView today={props.today} />}
+    </>
+  );
+}
+
+function PlanView({ today, setup, openLift }: PlanProps) {
   const { app } = useStore();
   const [weigh, setWeigh] = useState(false);
   const { program: g, profile: p } = app.core;
