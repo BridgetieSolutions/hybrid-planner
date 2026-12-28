@@ -16,7 +16,7 @@ export function PlanTab(props: PlanProps) {
   const [view, setView] = useState<"plan" | "stats">("plan");
   return (
     <>
-      <div className="mx-auto mb-4 max-w-md"><Seg label="Plan or stats" value={view} options={[["plan", "Plan"], ["stats", "Stats"]]} onChange={(v) => { setView(v); window.scrollTo(0, 0); }} /></div>
+      <div data-tour="plan" className="mx-auto mb-4 max-w-md"><Seg label="Plan or stats" value={view} options={[["plan", "Plan"], ["stats", "Stats"]]} onChange={(v) => { setView(v); window.scrollTo(0, 0); }} /></div>
       {view === "plan" ? <PlanView {...props} /> : <StatsView today={props.today} />}
     </>
   );

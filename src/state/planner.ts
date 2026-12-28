@@ -123,6 +123,8 @@ export const saveWeekAsTemplate = (s: AppState, week: string) =>
 /* program */
 const logged = (x: Session) => !!(x.log && Object.values(x.log).some((v) => v !== undefined && v !== false)) || !!x.items?.some((i) => i.log?.some((l) => l.done));
 
+export const anyLogged = (s: AppState) => Object.values(s.weeks).some((w) => w.sessions?.some(logged));
+
 /** Start a program. Food, supplements and anything already logged stay; unlogged workouts from the start date on are replaced. */
 export function startProgram(s: AppState, profile: Profile, start: string, today: string): AppState {
   const program = buildProgram(profile, start);

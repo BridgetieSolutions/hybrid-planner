@@ -142,6 +142,8 @@ export interface CoreData {
   body: BodyEntry[];
   exercises: Exercise[]; // the user's own
   setupDone: boolean;
+  tourDone: boolean;
+  checklistHidden: boolean;
   /** Meals that show up every day from `since` on, until a day's slot is changed. */
   usual: Partial<Record<WindowId, { since: string; foods: Record<string, string[]> }>>;
   /** Optional: record how much of each food was eaten. Off by default. */
