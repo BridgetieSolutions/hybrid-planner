@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { MACRO_NAMES } from "../domain/defaults";
 import { allSlots, carbRank } from "../domain/engine";
-import { UNITS, type AmountUnit, type AppState, type Combo, type DayPlan, type Macro, type MacroSlot, type MealWindow, type Pick } from "../domain/types";
+import { factsFor } from "../domain/nutrition";
+import { PORTION_RULES } from "../domain/portions";
+import { UNITS, type Amount, type AmountUnit, type AppState, type Combo, type DayPlan, type Food, type Macro, type MacroSlot, type MealWindow, type Pick } from "../domain/types";
 import { todayKey } from "../domain/dates";
 import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
@@ -53,6 +55,7 @@ function SlotRow({ s, date, onOpen }: { s: MacroSlot; date: string; onOpen: () =
   const picks = P.picksOn(app, date)[s.key] ?? [];
   const name = (id: string) => app.core.foods.find((f) => f.id === id)?.name ?? "Removed food";
   const done = picks.length > 0 && picks.every((p) => p.eaten);
+  const sug = app.core.trackAmounts && picks.length ? P.portionsFor(app, date) : null;
   const tag = (
     <span className="flex flex-wrap items-center gap-x-1.5 text-[14px] text-dim">
       <Dot c={macroColor(s.macros[0])} />{slotName(s)}{s.level && <span>· {s.level}</span>}{s.reason && <span className={s.reason.endsWith("tomorrow") ? "text-run" : ""}>· {s.reason}</span>}
@@ -70,29 +73,88 @@ function SlotRow({ s, date, onOpen }: { s: MacroSlot; date: string; onOpen: () =
       </button>
       {picks.length > 0 && <Check on={done} label={`Ate ${picks.map((p) => name(p.foodId)).join(", ")}`} onClick={() => store.set(P.setSlot(app, date, s.key, picks.map((p) => ({ ...p, eaten: !done }))))} />}
      </div>
-     {app.core.trackAmounts && picks.map((p) => <AmountRow key={p.foodId} p={p} name={name(p.foodId)} showName={picks.length > 1} date={date} slot={s.key} />)}
+     {app.core.trackAmounts && picks.map((p) => <AmountRow key={`${p.foodId} ${p.amount?.n} ${p.amount?.unit} ${sug?.amounts[s.key]?.[p.foodId]?.unit}`} p={p} suggested={sug?.amounts[s.key]?.[p.foodId]} name={name(p.foodId)} showName={picks.length > 1} date={date} slot={s.key} />)}
     </li>
   );
 }
 
 const PLURAL: Partial<Record<AmountUnit, string>> = { cup: "cups", piece: "pieces", scoop: "scoops", serving: "servings" };
 
-function AmountRow({ p, name, showName, date, slot }: { p: Pick; name: string; showName: boolean; date: string; slot: string }) {
+export const showAmount = (a: { n: number; unit: AmountUnit }, note?: string) => `${a.n} ${note && a.unit !== "g" && a.unit !== "oz" && /slice|packet/.test(note) ? note.split(" ")[0] + (a.n > 1 ? "s" : "") : a.n > 1 ? PLURAL[a.unit] ?? a.unit : a.unit}`;
+
+function AmountRow({ p, name, showName, date, slot, suggested }: { p: Pick; name: string; showName: boolean; date: string; slot: string; suggested?: Amount }) {
   const { app } = useStore();
+  const food = app.core.foods.find((f) => f.id === p.foodId);
+  const facts = food && factsFor(food);
+  const hint = suggested && P.preferred(app, p.foodId, suggested);
   const [text, setText] = useState(p.amount ? String(p.amount.n) : "");
-  const [unit, setUnit] = useState<AmountUnit>(p.amount?.unit ?? app.core.foods.find((f) => f.id === p.foodId)?.unit ?? "serving");
+  const [unit, setUnit] = useState<AmountUnit>(p.amount?.unit ?? hint?.unit ?? food?.unit ?? "serving");
+  const [label, setLabel] = useState(false);
+  const put = (a?: Amount) => store.set(P.setAmount(store.get().app, date, slot, p.foodId, a));
   const save = (t: string, u: AmountUnit) => {
     const v = parseFloat(t.replace(",", "."));
     const n = Number.isFinite(v) && v > 0 ? v : undefined;
     if (n === undefined) setText("");
     if (n === p.amount?.n && (n === undefined || u === p.amount?.unit)) return;
-    store.set(P.setAmount(store.get().app, date, slot, p.foodId, n === undefined ? undefined : { n, unit: u }));
+    put(n === undefined ? undefined : { n, unit: u });
   };
+  const cooked = facts?.note && !/slice|packet/.test(facts.note) ? ` ${facts.note}` : "";
+  const same = hint && p.amount && p.amount.n === hint.n && p.amount.unit === hint.unit;
   return (
-    <div className="flex items-center gap-1.5 px-2.5 pb-2">
-      <span className="flex-1 text-[14px] text-dim">{showName ? name : "Amount"}</span>
-      <input className="field w-20 bg-panel text-center" inputMode="decimal" aria-label={`Amount of ${name}`} placeholder="0" value={text} onChange={(e) => setText(e.target.value)} onBlur={() => save(text, unit)} />
-      <select className="field w-28 bg-panel" aria-label={`Unit for ${name}`} value={unit} onChange={(e) => { const u = e.target.value as AmountUnit; setUnit(u); save(text, u); }}>{UNITS.map((u) => <option key={u} value={u}>{PLURAL[u] ?? u}</option>)}</select>
+    <div className="px-2.5 pb-2">
+      {showName && <p className="text-[14px] font-medium">{name}</p>}
+      <div className="flex items-center gap-1.5">
+        <span className="flex-1 text-[14px] leading-snug text-dim">
+          {hint && same ? `Suggested${cooked && `,${cooked}`}` : hint ? <button type="button" className="min-h-11 text-left text-ink underline underline-offset-4" aria-label={`Use suggested ${showAmount(hint, facts?.note)} of ${name}`} onClick={() => put(hint)}>Use {showAmount(hint, facts?.note)}{cooked}</button>
+            : app.core.profile && food && !facts ? <button type="button" className="min-h-11 text-left underline underline-offset-4" onClick={() => setLabel(true)}>Add label info</button> : "Amount"}
+        </span>
+        <input className="field w-18 bg-panel px-1 text-center" inputMode="decimal" aria-label={`Amount of ${name}`} placeholder="0" value={text} onChange={(e) => setText(e.target.value)} onBlur={() => save(text, unit)} />
+        <select className="field w-28 bg-panel" aria-label={`Unit for ${name}`} value={unit} onChange={(e) => { const u = e.target.value as AmountUnit; setUnit(u); save(text, u); }}>{UNITS.map((u) => <option key={u} value={u}>{PLURAL[u] ?? u}</option>)}</select>
+      </div>
+      {label && food && <FactsSheet food={food} onClose={() => setLabel(false)} />}
+    </div>
+  );
+}
+
+/** Label numbers for one food, so portions can be worked out. */
+export function FactsSheet({ food, onClose }: { food: Food; onClose: () => void }) {
+  const have = factsFor(food);
+  const [unit, setUnit] = useState<AmountUnit>(have?.unit ?? "serving");
+  const [v, setV] = useState({ carbs: have ? String(have.carbs) : "", protein: have ? String(have.protein) : "", fat: have ? String(have.fat) : "", grams: have?.grams ? String(have.grams) : "" });
+  const num = (s: string) => { const n = parseFloat(s.replace(",", ".")); return Number.isFinite(n) && n >= 0 && n <= 500 ? n : undefined; };
+  const c = num(v.carbs), p = num(v.protein), f = num(v.fat);
+  const main = { quick: c, complex: c, protein: p, fat: f, greens: 1, electrolytes: 1 }[food.macro];
+  const ok = c !== undefined && p !== undefined && f !== undefined && !!main;
+  const save = () => { store.set(P.patchFood(store.get().app, food.id, { facts: { unit, carbs: c!, protein: p!, fat: f!, ...(num(v.grams) ? { grams: num(v.grams) } : {}) } }), `${food.name} updated`); onClose(); };
+  return (
+    <Sheet title={food.name} onClose={onClose}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (ok) save(); }}>
+        <p className="text-[15px] text-dim">Copy these from the label. They're used to suggest portions.</p>
+        <label className="block text-[14px] text-dim">Numbers are for one<select className="field mt-1 text-ink" value={unit} onChange={(e) => setUnit(e.target.value as AmountUnit)}>{UNITS.map((u) => <option key={u} value={u}>{u === "g" ? "gram" : u}</option>)}</select></label>
+        <div className="grid grid-cols-3 gap-2">{(["carbs", "protein", "fat"] as const).map((k) => <label key={k} className="text-[14px] text-dim">{k[0].toUpperCase() + k.slice(1)}, g<input className="field mt-1 text-ink" inputMode="decimal" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></label>)}</div>
+        <label className="block text-[14px] text-dim">Weight of one, in grams (optional)<input className="field mt-1 text-ink" inputMode="decimal" value={v.grams} onChange={(e) => setV({ ...v, grams: e.target.value })} /></label>
+        <button className="btn-main w-full" disabled={!ok}>Save</button>
+        {food.facts && <button type="button" className="btn w-full" onClick={() => { store.set(P.patchFood(store.get().app, food.id, { facts: undefined }), "Label info cleared"); onClose(); }}>Clear my numbers</button>}
+      </form>
+    </Sheet>
+  );
+}
+
+/** The day's suggested totals, shown only while amounts are being recorded. */
+export function PortionPanel({ date }: { date: string }) {
+  const { app } = useStore();
+  if (!app.core.trackAmounts) return null;
+  const s = P.portionsFor(app, date);
+  if (!s) return <p className="mt-3 rounded-xl bg-panel px-4 py-3 text-[15px] text-dim">Finish setup on the Plan tab to get suggested portions.</p>;
+  const next = P.useSuggested(app, date);
+  const any = Object.keys(s.amounts).length > 0;
+  const big = s.gap.carbs >= PORTION_RULES.showGapFrom;
+  return (
+    <div className="mt-3 rounded-xl bg-panel p-4">
+      <p className="text-[15px]"><b className="font-semibold">Rough targets for this day</b></p>
+      <dl className="mt-1 grid grid-cols-3 gap-2">{([["carbs", "complex"], ["protein", "protein"], ["fat", "fat"]] as const).map(([k, m]) => <div key={k} className="flex flex-col-reverse"><dt className="flex items-center gap-1.5 text-[14px] text-dim"><Dot c={macroColor(m)} />{k}</dt><dd className="m-0 font-display text-[28px] leading-tight font-semibold">{Math.round(s.targets[k] / 5) * 5} g</dd></div>)}</dl>
+      {any && big && <p className="mt-2 text-[14px] text-dim">These meals don't cover a whole day. There's room for about {Math.round(s.gap.carbs / 10) * 10} g more carbs, or the same energy from other food. Serve more or snack when you're hungry.</p>}
+      {any && next !== app && <button className="btn mt-3 w-full" onClick={() => store.set(next, "Suggested amounts added. Change any that aren't right")}>Use all suggested amounts</button>}
     </div>
   );
 }

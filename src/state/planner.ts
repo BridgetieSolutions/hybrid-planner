@@ -3,6 +3,8 @@ import { addDays, dow, weekDays, weekOf } from "../domain/dates";
 import { defaultCore, slug } from "../domain/defaults";
 import { computeDayNutrition } from "../domain/engine";
 import { findExercise } from "../domain/exercises";
+import { factsFor } from "../domain/nutrition";
+import { dayTargets, inUnit, suggestPortions } from "../domain/portions";
 import type { PastLift } from "../domain/loads";
 import { buildProgram, locate, prescribe, programSessions, starterItems } from "../domain/program";
 import { isRun } from "../domain/engine";
@@ -200,6 +202,31 @@ export function setAmount(s: AppState, date: string, key: string, foodId: string
     return amount ? { ...rest, amount } : rest;
   }));
   return amount ? patchFood(next, foodId, { unit: amount.unit }) : next;
+}
+
+/** Suggested portions for a day, or null before setup is done. */
+export function portionsFor(s: AppState, date: string) {
+  const p = s.core.profile;
+  if (!p) return null;
+  const targets = dayTargets(p, sessionsOn(s, date), sessionsOn(s, addDays(date, 1)), s.core.portionSize);
+  return { targets, ...suggestPortions(planFor(s, date), picksOn(s, date), s.core.foods, targets) };
+}
+
+/** Record the suggested amount for every picked food that doesn't have one yet. */
+export function useSuggested(s: AppState, date: string): AppState {
+  const sug = portionsFor(s, date);
+  if (!sug) return s;
+  const picks = picksOn(s, date);
+  return Object.entries(sug.amounts).reduce((st, [key, foods]) => {
+    const list = picks[key] ?? [];
+    if (!list.some((p) => !p.amount && foods[p.foodId])) return st;
+    return setSlot(st, date, key, list.map((p) => (p.amount || !foods[p.foodId] ? p : { ...p, amount: preferred(s, p.foodId, foods[p.foodId]) })));
+  }, s);
+}
+/** In the unit this person last used for the food, when it converts. */
+export function preferred(s: AppState, foodId: string, a: Amount): Amount {
+  const food = s.core.foods.find((f) => f.id === foodId), facts = food && factsFor(food);
+  return (food?.unit && facts && inUnit(a, food.unit, facts)) || a;
 }
 
 type Chooser = (slot: MacroSlot, index: number) => string[];

@@ -165,6 +165,16 @@ describe("picks and grocery", () => {
     const gone = P.patchFood(st, "oats", { archived: true });
     expect(P.picksOn(P.applyCombo(gone, "a", [tue]), tue)["breakfast:complex"]).toBeUndefined();
   });
+  it("suggested amounts need setup, fill only blanks, and respect a preferred unit", () => {
+    let st = P.setSlot(P.initialState(), mon, "lunch:protein", [{ foodId: "chicken-breast" }]);
+    st = P.setSlot(st, mon, "breakfast:protein", [{ foodId: "eggs", amount: { n: 1, unit: "piece" }, eaten: true }]);
+    expect(P.portionsFor(st, mon)).toBeNull(); expect(P.useSuggested(st, mon)).toBe(st);
+    st = P.patchCore(P.patchFood(st, "chicken-breast", { unit: "g" }), { profile: { goal: "hybrid", sex: "male", age: 40, heightIn: 70, weightLb: 180, bodyFat: 18 } as any });
+    const n = P.useSuggested(st, mon), a = P.picksOn(n, mon)["lunch:protein"][0].amount!;
+    expect(a.unit).toBe("g"); expect(a.n).toBeGreaterThan(60); expect(a.n).toBeLessThan(200);
+    expect(P.picksOn(n, mon)["breakfast:protein"][0]).toEqual({ foodId: "eggs", amount: { n: 1, unit: "piece" }, eaten: true });
+    expect(P.useSuggested(n, mon)).toBe(n);
+  });
   it("everyday meals show on every day, yield to changes, and never rewrite the past", () => {
     let st = P.setSlot(P.initialState(), tue, "breakfast:complex", [{ foodId: "oats", eaten: true }]);
     st = P.setSlot(st, tue, "breakfast:protein", [{ foodId: "eggs" }]);

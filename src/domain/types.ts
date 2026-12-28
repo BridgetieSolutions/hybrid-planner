@@ -61,6 +61,10 @@ export interface DayPlan {
   windows: MealWindow[];
 }
 
+/** Per one unit, in grams. */
+export interface FoodFacts { unit: AmountUnit; carbs: number; protein: number; fat: number; grams?: number; step?: number; max?: number; note?: string }
+export type PortionSize = "smaller" | "standard" | "larger";
+
 export interface Food {
   id: string;
   name: string;
@@ -69,6 +73,7 @@ export interface Food {
   archived?: boolean; // removed from the bank, kept so old picks still have a name
   magnesiumMg?: number;
   unit?: AmountUnit; // last unit used when recording amounts
+  facts?: FoodFacts; // from the label, entered by the user
 }
 
 export const UNITS = ["g", "oz", "cup", "tbsp", "piece", "scoop", "serving"] as const;
@@ -141,6 +146,7 @@ export interface CoreData {
   usual: Partial<Record<WindowId, { since: string; foods: Record<string, string[]> }>>;
   /** Optional: record how much of each food was eaten. Off by default. */
   trackAmounts: boolean;
+  portionSize: PortionSize;
 }
 
 export interface WeekData {

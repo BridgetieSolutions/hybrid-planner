@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { addDays, dayLong, dayShort, monthDay, todayKey, weekDays, weekOf } from "./domain/dates";
 import { MACROS, MACRO_NAMES, SESSION_NAMES } from "./domain/defaults";
 import { conflictsFor, dayType, isRun } from "./domain/engine";
-import type { Macro, Session } from "./domain/types";
+import type { Food, Macro, Session } from "./domain/types";
 import * as P from "./state/planner";
 import { store, useStore } from "./state/store";
 import { claudeDownload, inClaude } from "./storage/claudeArtifact";
-import { CarbCurve, FillBar, WindowCard, fillCount } from "./ui/fuel";
-import { Brand, Check, Dot, Icon, Sheet, Star, macroColor, sessionColor } from "./ui/kit";
+import { CarbCurve, FactsSheet, FillBar, PortionPanel, WindowCard, fillCount } from "./ui/fuel";
+import { Brand, Check, Dot, Icon, Seg, Sheet, Star, macroColor, sessionColor } from "./ui/kit";
 import { AddSheet, EditSheet, Flag, MoveSheet, SessionCard, nameOf, targetLine } from "./ui/sessions";
 import { SuppCard } from "./ui/supps";
 import { PlanTab, programWeekLabel } from "./ui/plan";
@@ -131,7 +131,8 @@ function Today({ date, today, setDate, open }: { date: string; today: string; se
           <section>
             <div className="mb-3 flex items-baseline"><h2 className="flex-1 text-[26px]">Fuel</h2><span className="text-[15px] text-dim">{filled} of {total} picked</span></div>
             <CarbCurve plan={plan} />
-            {app.core.profile && <p className="mt-1 text-[15px]">Protein today: {proteinRange(app.core.profile).join("–")} g</p>}
+            {app.core.profile && !app.core.trackAmounts && <p className="mt-1 text-[15px]">Protein today: {proteinRange(app.core.profile).join("–")} g</p>}
+            <PortionPanel date={date} />
             <div className="my-3"><FillBar dates={[date]} noun="day" saveFrom={date} /></div>
             <div className="space-y-2">{plan.windows.map((w) => <WindowCard key={w.id + date} w={w} date={date} />)}</div>
           </section>
@@ -237,6 +238,7 @@ function Week({ week, setWeek, today, open, goDay }: { week: string; setWeek: (w
 function FoodBank({ open }: { open: Open }) {
   const { app } = useStore();
   const [macro, setMacro] = useState<Macro>("quick");
+  const [facts, setFacts] = useState<Food | null>(null);
   const [name, setName] = useState("");
   const foods = app.core.foods.filter((f) => f.macro === macro && !f.archived);
   return (
@@ -255,12 +257,14 @@ function FoodBank({ open }: { open: Open }) {
         {foods.map((f) => (
           <li key={f.id} className="flex items-center pl-4">
             <span className="flex-1 py-2 text-[17px]">{f.name}</span>
+            {app.core.trackAmounts && <button className="icon-btn" aria-label={`Label info for ${f.name}`} onClick={() => setFacts(f)}><Icon n="edit" size={18} /></button>}
             <button className={`icon-btn ${f.fav ? "text-quick" : ""}`} aria-pressed={!!f.fav} aria-label={`Favorite ${f.name}`} onClick={() => store.set(P.patchFood(app, f.id, { fav: !f.fav }))}><Star on={f.fav} /></button>
             <button className="icon-btn" aria-label={`Remove ${f.name}`} onClick={() => store.set(P.patchFood(app, f.id, { archived: true, fav: false }), `${f.name} removed`)}><Icon n="x" size={18} /></button>
           </li>
         ))}
         {!foods.length && <li className="p-4 text-dim">Nothing here yet.</li>}
       </ul>
+      {facts && <FactsSheet food={facts} onClose={() => setFacts(null)} />}
       <p className="mt-2 text-[14px] text-dim">Starred foods show first and feed the Favorites fill.</p>
     </div>
   );
@@ -319,9 +323,12 @@ function DataSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Settings" onClose={onClose}>
       <button type="button" role="switch" aria-checked={app.core.trackAmounts} onClick={() => store.set(P.patchCore(app, { trackAmounts: !app.core.trackAmounts }))} className="mb-5 flex min-h-14 w-full items-center gap-3 rounded-xl bg-raised px-4 py-2.5 text-left">
-        <span className="flex-1"><span className="block text-[17px] font-medium">Record food amounts</span><span className="text-[14px] text-dim">Adds an optional amount to each food you pick.</span></span>
+        <span className="flex-1"><span className="block text-[17px] font-medium">Record food amounts</span><span className="text-[14px] text-dim">Adds an amount to each food you pick, with a suggested portion.</span></span>
         <span className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 ${app.core.trackAmounts ? "justify-end bg-ink" : "bg-ground"}`}><span className={`size-6 rounded-full ${app.core.trackAmounts ? "bg-ground" : "bg-dim"}`} /></span>
       </button>
+      {app.core.trackAmounts && <div className="-mt-2 mb-5"><p className="mb-1.5 text-[15px]">Suggested portions</p>
+        <Seg label="Suggested portions" value={app.core.portionSize} options={[["smaller", "Smaller"], ["standard", "Standard"], ["larger", "Larger"]]} onChange={(portionSize) => store.set(P.patchCore(app, { portionSize }))} />
+        <p className="mt-2 text-[14px] text-dim">Standard aims to hold your weight steady, based on your size, age, body fat and that day's training. Estimates, not medical advice. If you're pregnant, have diabetes, kidney disease or a history of disordered eating, use a dietitian's plan instead.</p></div>}
       <h3 className="mb-1 text-xl">Backup</h3>
       <p className="mb-3 text-[15px] text-dim">{status}</p>
       {pending ? (

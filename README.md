@@ -39,6 +39,7 @@ Data stays on that phone, so export a backup from Foods > Settings.
 | `src/domain/programRules.ts` | Every training threshold: goals, events, blocks, weekly set ranges, effort, deloads. |
 | `src/domain/exercises.ts` | Exercise library, one line per lift. |
 | `src/domain/program.ts` | Builds a program from the setup answers and works out each week. |
+| `src/domain/portions.ts`, `nutrition.ts` | Suggested portions and the food table behind them. |
 | `src/domain/stats.ts` | Stats screen: every calculation, insight and threshold. |
 | `src/domain/loads.ts` | Weight suggestions from logged sets. |
 | `src/domain/engine.ts` | `computeDayNutrition(todaySessions, tomorrowSessions)` |
