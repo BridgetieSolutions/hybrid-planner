@@ -23,5 +23,5 @@ self.addEventListener("fetch", (e) => {
   const save = async (res) => { if (res.ok) (await caches.open(CACHE)).put(request, res.clone()); return res; };
   e.respondWith(request.url.includes("/assets/")
     ? caches.match(request).then((hit) => hit || fetch(request).then(save))
-    : fetch(request).then(save).catch(async () => (await caches.match(request)) || Response.error()));
+    : fetch(request.mode === "navigate" ? new Request(request.url, { cache: "no-cache" }) : request).then(save).catch(async () => (await caches.match(request)) || Response.error()));
 });

@@ -8,12 +8,16 @@ import { store, useStore } from "./state/store";
 import { claudeDownload, inClaude } from "./storage/claudeArtifact";
 import { CarbCurve, FillBar, WindowCard, fillCount } from "./ui/fuel";
 import { Check, Dot, Icon, Sheet, Star, macroColor, sessionColor } from "./ui/kit";
-import { AddSheet, EditSheet, Flag, MoveSheet, SessionCard, targetLine } from "./ui/sessions";
+import { AddSheet, EditSheet, Flag, MoveSheet, SessionCard, nameOf, targetLine } from "./ui/sessions";
 import { SuppCard } from "./ui/supps";
+import { PlanTab, programWeekLabel } from "./ui/plan";
+import { Setup } from "./ui/setup";
+import { WorkoutSheet } from "./ui/workout";
+import { proteinRange } from "./domain/body";
 
-type Tab = "today" | "week" | "food" | "cart";
-type Modal = { kind: "move" | "edit"; s: Session } | { kind: "add"; date: string } | { kind: "data" } | null;
-const TABS: [Tab, string][] = [["today", "Today"], ["week", "Week"], ["food", "Foods"], ["cart", "Grocery"]];
+type Tab = "today" | "week" | "plan" | "food" | "cart";
+type Modal = { kind: "move" | "edit" | "lift"; s: Session } | { kind: "add"; date: string } | { kind: "data" } | null;
+const TABS: [Tab, string][] = [["today", "Today"], ["week", "Week"], ["plan", "Plan"], ["food", "Foods"], ["cart", "Grocery"]];
 
 /** Rolls over when the app is reopened on a new day. */
 function useToday() {
@@ -33,6 +37,8 @@ export default function App() {
   const [date, setDate] = useState(today);
   const [week, setWeek] = useState(weekOf(today));
   const [modal, setModal] = useState<Modal>(null);
+  const { app } = useStore();
+  const [setup, setSetup] = useState(false);
   const prev = useRef(today);
   useEffect(() => {
     if (prev.current === today) return;
@@ -42,11 +48,13 @@ export default function App() {
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
   const close = () => setModal(null);
   const goDay = (d: string) => { setDate(d); setTab("today"); };
+  if (setup || !app.core.setupDone) return <><Setup onDone={() => { setSetup(false); setTab("plan"); window.scrollTo(0, 0); }} /><ToastBar /></>;
   return (
     <>
       <main className="mx-auto max-w-5xl" style={{ paddingLeft: "max(16px, env(safe-area-inset-left, 0px))", paddingRight: "max(16px, env(safe-area-inset-right, 0px))", paddingTop: 12, paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 96px)" }}>
         {tab === "today" && <Today date={date} today={today} setDate={setDate} open={setModal} />}
         {tab === "week" && <Week week={week} setWeek={setWeek} today={today} open={setModal} goDay={goDay} />}
+        {tab === "plan" && <PlanTab today={today} setup={() => { setSetup(true); window.scrollTo(0, 0); }} openLift={(s) => setModal({ kind: "lift", s })} />}
         {tab === "food" && <FoodBank open={setModal} />}
         {tab === "cart" && <Grocery week={week} setWeek={setWeek} today={today} />}
       </main>
@@ -62,6 +70,7 @@ export default function App() {
       </nav>
       <ToastBar />
       {modal?.kind === "move" && <MoveSheet s={modal.s} onClose={close} />}
+      {modal?.kind === "lift" && <WorkoutSheet id={modal.s.id} date={modal.s.date} onClose={close} />}
       {modal?.kind === "edit" && <EditSheet s={modal.s} onClose={close} />}
       {modal?.kind === "add" && <AddSheet date={modal.date} onClose={close} />}
       {modal?.kind === "data" && <DataSheet onClose={close} />}
@@ -100,7 +109,7 @@ function Today({ date, today, setDate, open }: { date: string; today: string; se
   return (
     <>
       <header className="flex items-end gap-2 pb-3">
-        <div className="flex-1"><h1 className="text-[38px]">{date === today ? "Today" : dayLong(date)}</h1><p className="text-[15px] text-dim">{date === today && `${dayLong(date)}, `}{monthDay(date)} · {NOUN[dayType(sessions)]}</p></div>
+        <div className="flex-1"><h1 className="text-[38px]">{date === today ? "Today" : dayLong(date)}</h1><p className="text-[15px] text-dim">{date === today && `${dayLong(date)}, `}{monthDay(date)} · {programWeekLabel(app, weekOf(date)) || NOUN[dayType(sessions)]}</p></div>
         {date !== today && <button className="btn" onClick={() => setDate(today)}>Today</button>}
       </header>
       <DayStrip date={date} today={today} setDate={setDate} />
@@ -111,7 +120,7 @@ function Today({ date, today, setDate, open }: { date: string; today: string; se
           {sessions.length < 2 && <button className="btn w-full bg-transparent text-dim" onClick={() => open({ kind: "add", date })}><Icon n="plus" size={18} />Add session</button>}
           <button onClick={() => setDate(addDays(date, 1))} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-line px-4 py-2 text-left">
             <span className="flex-1"><span className="block text-[14px] text-dim">{date === today ? "Tomorrow" : `Next day, ${dayShort(addDays(date, 1))}`}</span>
-              <span className="font-display text-xl font-medium">{next.length ? next.map((s, i) => <span key={s.id}>{i > 0 && " + "}<span style={{ color: sessionColor(s.type) }}>{SESSION_NAMES[s.type]}</span></span>) : "Rest"}</span></span>
+              <span className="font-display text-xl font-medium">{next.length ? next.map((s, i) => <span key={s.id}>{i > 0 && " + "}<span style={{ color: sessionColor(s.type) }}>{nameOf(s)}</span></span>) : "Rest"}</span></span>
             <span className="text-dim"><Icon n="right" /></span>
           </button>
         </div>
@@ -119,6 +128,7 @@ function Today({ date, today, setDate, open }: { date: string; today: string; se
           <section>
             <div className="mb-3 flex items-baseline"><h2 className="flex-1 text-[26px]">Fuel</h2><span className="text-[15px] text-dim">{filled} of {total} picked</span></div>
             <CarbCurve plan={plan} />
+            {app.core.profile && <p className="mt-1 text-[15px]">Protein today: {proteinRange(app.core.profile).join("–")} g</p>}
             <div className="my-3"><FillBar dates={[date]} noun="day" saveFrom={date} /></div>
             <div className="space-y-2">{plan.windows.map((w) => <WindowCard key={w.id + date} w={w} date={date} />)}</div>
           </section>
@@ -151,11 +161,11 @@ function DayStrip({ date, today, setDate }: { date: string; today: string; setDa
   );
 }
 
-function WeekNav({ week, setWeek, today, title }: { week: string; setWeek: (w: string) => void; today: string; title: string }) {
+function WeekNav({ week, setWeek, today, title, sub }: { week: string; setWeek: (w: string) => void; today: string; title: string; sub?: string }) {
   const rel = week === weekOf(today) ? "This week" : week === addDays(weekOf(today), 7) ? "Next week" : week === addDays(weekOf(today), -7) ? "Last week" : "";
   return (
     <header className="flex items-end pb-3">
-      <div className="flex-1"><h1 className="text-[38px]">{title}</h1><p className="text-[15px] text-dim">{rel && `${rel}, `}{monthDay(week)} – {monthDay(addDays(week, 6))}</p></div>
+      <div className="flex-1"><h1 className="text-[38px]">{title}</h1><p className="text-[15px] text-dim">{rel && `${rel}, `}{monthDay(week)} – {monthDay(addDays(week, 6))}{sub && ` · ${sub}`}</p></div>
       <button className="icon-btn" aria-label="Previous week" onClick={() => setWeek(addDays(week, -7))}><Icon n="left" /></button>
       <button className="icon-btn" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))}><Icon n="right" /></button>
     </header>
@@ -173,7 +183,7 @@ function Week({ week, setWeek, today, open, goDay }: { week: string; setWeek: (w
   const r1 = (n: number) => Math.round(n * 10) / 10;
   return (
     <>
-      <WeekNav week={week} setWeek={setWeek} today={today} title="Week" />
+      <WeekNav week={week} setWeek={setWeek} today={today} title="Week" sub={programWeekLabel(app, week)} />
       <dl className="mb-4 grid grid-cols-4 gap-2">
         {[[count(isRun), "run days"], [count((s) => !isRun(s) && s.type !== "mobility"), "lift days"], [r1(miles), "target mi"], [r1(logged), "logged mi"]].map(([v, l]) => (
           <div key={l} className="flex flex-col-reverse"><dt className="text-[14px] text-dim">{l}</dt><dd className="m-0 font-display text-[34px] leading-none font-semibold">{v}</dd></div>
@@ -194,12 +204,12 @@ function Week({ week, setWeek, today, open, goDay }: { week: string; setWeek: (w
                 <div className="flex-1 space-y-1">
                   {ss.map((s) => (
                     <div key={s.id} className="flex items-center rounded-lg bg-raised">
-                      <button className="flex min-h-14 flex-1 items-center gap-2.5 py-1.5 pl-2.5 text-left" onClick={() => open({ kind: "edit", s })}>
+                      <button className="flex min-h-14 flex-1 items-center gap-2.5 py-1.5 pl-2.5 text-left" onClick={() => open({ kind: s.items ? "lift" : "edit", s })}>
                         <span className="w-7 shrink-0 text-[14px] text-dim">{s.time}</span>
-                        <span className="flex-1"><span className={`block leading-tight font-medium ${s.log?.done ? "line-through" : ""}`} style={{ color: sessionColor(s.type) }}>{SESSION_NAMES[s.type]}</span>
+                        <span className="flex-1"><span className={`block leading-tight font-medium ${s.log?.done ? "line-through" : ""}`} style={{ color: sessionColor(s.type) }}>{nameOf(s)}</span>
                           {targetLine(s) && <span className="text-[14px] text-dim">{targetLine(s)}</span>}</span>
                       </button>
-                      <button className="icon-btn text-ink" aria-label={`Move ${SESSION_NAMES[s.type]}`} onClick={() => open({ kind: "move", s })}><Icon n="move" size={20} /></button>
+                      <button className="icon-btn text-ink" aria-label={`Move ${nameOf(s)}`} onClick={() => open({ kind: "move", s })}><Icon n="move" size={20} /></button>
                     </div>
                   ))}
                   {ss.length < 2 && <button className="flex min-h-11 w-full items-center gap-1.5 px-2.5 text-[14px] text-dim" onClick={() => open({ kind: "add", date: d })}><Icon n="plus" size={16} />{ss.length ? "Add second session" : "Add session"}</button>}
@@ -214,7 +224,9 @@ function Week({ week, setWeek, today, open, goDay }: { week: string; setWeek: (w
         <div className="mb-2 flex items-baseline"><h2 className="flex-1 text-[26px]">Fill the week's food</h2><span className="text-[15px] text-dim">{filled} of {total}</span></div>
         <FillBar dates={days} noun="week" />
       </section>
-      <button className="btn mt-4 w-full" onClick={() => store.set(P.saveWeekAsTemplate(app, week), "Saved. Weeks you haven't edited now follow this one")}>Make this my default week</button>
+      {app.core.program && week >= app.core.program.start
+        ? <button className="btn mt-4 w-full" onClick={() => store.set(P.keepDays(app, week), "Saved. Later weeks use these days")}>Use these days for the rest of the plan</button>
+        : <button className="btn mt-4 w-full" onClick={() => store.set(P.saveWeekAsTemplate(app, week), "Saved. Weeks you haven't edited now follow this one")}>Make this my default week</button>}
     </>
   );
 }

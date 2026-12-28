@@ -2,7 +2,11 @@
 import { addDays, dow, weekDays, weekOf } from "../domain/dates";
 import { defaultCore, slug } from "../domain/defaults";
 import { computeDayNutrition } from "../domain/engine";
-import type { AppState, CoreData, DayPicks, Food, MacroSlot, Macro, Pick, Session, SessionType, TimeSlot, WeekData } from "../domain/types";
+import { findExercise } from "../domain/exercises";
+import type { PastLift } from "../domain/loads";
+import { buildProgram, locate, prescribe, programSessions, starterItems } from "../domain/program";
+import { isRun } from "../domain/engine";
+import type { AppState, CoreData, DayPicks, Exercise, Feel, Food, LiftItem, LiftType, MacroSlot, Macro, Pick, Profile, Session, SessionType, TimeSlot, WeekData } from "../domain/types";
 
 export const emptyWeek = (): WeekData => ({ sessions: null, picks: {}, taken: {}, grocery: [] });
 export const initialState = (): AppState => ({ core: defaultCore(), weeks: {} });
@@ -15,7 +19,26 @@ const fromTemplate = (core: CoreData, week: string): Session[] =>
     return { ...core.targets[type], ...targets, id: `t${i}-${week}`, date: addDays(week, d), type, time };
   });
 
-export const weekSessions = (s: AppState, week: string) => s.weeks[week]?.sessions ?? fromTemplate(s.core, week);
+const cache = new WeakMap<AppState, Map<string, Session[]>>();
+export function weekSessions(s: AppState, week: string): Session[] {
+  const own = s.weeks[week]?.sessions;
+  if (own) return own;
+  let m = cache.get(s);
+  if (!m) cache.set(s, (m = new Map()));
+  let out = m.get(week);
+  if (!out) {
+    const { program, profile } = s.core;
+    out = (program && profile && programSessions(program, profile, week, (b, slot) => feelBefore(s, week, b, slot))) || fromTemplate(s.core, week);
+    m.set(week, out);
+  }
+  return out;
+}
+/** Answers to "how was it?" for the same lift day, earlier in the same block. */
+function feelBefore(s: AppState, week: string, block: number, slot: number): Feel[] {
+  const g = s.core.program!;
+  return Object.keys(s.weeks).filter((w) => w >= g.start && w < week && locate(g, w)?.block === block)
+    .flatMap((w) => (s.weeks[w].sessions ?? []).filter((x) => x.slot === slot && x.block === block && x.log?.feel).map((x) => x.log!.feel!));
+}
 export const sessionsOn = (s: AppState, date: string) =>
   weekSessions(s, weekOf(date)).filter((x) => x.date === date).sort((a, b) => a.time.localeCompare(b.time));
 export const planFor = (s: AppState, date: string) => computeDayNutrition(sessionsOn(s, date), sessionsOn(s, addDays(date, 1)));
@@ -54,7 +77,7 @@ const freeTime = (taken: Session[], want: TimeSlot) => (taken.some((x) => x.time
 export function addSession(s: AppState, date: string, type: SessionType, time?: TimeSlot): AppState {
   const there = sessionsOn(s, date);
   if (there.length >= 2) return s;
-  const x: Session = { ...s.core.targets[type], id: uid(), date, type, time: time ?? freeTime(there, "AM") };
+  const x: Session = { ...s.core.targets[type], id: uid(), date, type, time: time ?? freeTime(there, "AM"), ...(isRun({ type }) ? {} : { items: starterItems(type as LiftType, s.core.profile) }) };
   return setWeekSessions(s, weekOf(date), (all) => [...all, x]);
 }
 
@@ -81,8 +104,78 @@ export const affectedDays = (from: string, to: string) =>
 
 export const saveWeekAsTemplate = (s: AppState, week: string) =>
   patchCore(s, {
-    template: weekSessions(s, week).map(({ id: _i, log: _l, date, ...t }) => ({ ...t, dow: dow(date) })),
+    template: weekSessions(s, week).map(({ id: _i, log: _l, items: _x, title: _t, slot: _s, block: _b, date, ...t }) => ({ ...t, dow: dow(date) })),
   });
+
+/* program */
+const logged = (x: Session) => !!(x.log && Object.values(x.log).some((v) => v !== undefined && v !== false)) || !!x.items?.some((i) => i.log?.some((l) => l.done));
+
+/** Start a program. Food, supplements and anything already logged stay; unlogged workouts from the start date on are replaced. */
+export function startProgram(s: AppState, profile: Profile, start: string, today: string): AppState {
+  const program = buildProgram(profile, start);
+  const body = [...s.core.body.filter((b) => b.date !== today), { date: today, weightLb: profile.weightLb, bodyFat: profile.bodyFat }].sort((a, b) => a.date.localeCompare(b.date));
+  let next = patchCore(s, { profile, program, body, setupDone: true });
+  for (const [w, data] of Object.entries(s.weeks)) {
+    if (!data.sessions) continue;
+    if (w < program.start) continue;
+    const kept = data.sessions.filter(logged).map(({ slot: _s, block: _b, ...x }) => x as Session);
+    next = { ...next, weeks: { ...next.weeks, [w]: { ...data, sessions: null } } };
+    if (kept.length) {
+      const fresh = weekSessions(next, w).filter((x) => !kept.some((k) => k.date === x.date && (k.time === x.time || isRun(k) === isRun(x))));
+      next = setWeekSessions(next, w, () => [...kept, ...fresh]);
+    }
+  }
+  return next;
+}
+/** Keep this week's days for the rest of the program. Earlier weeks are frozen as they were. */
+export function keepDays(s: AppState, week: string): AppState {
+  const g = s.core.program!;
+  let next = s;
+  for (let w = g.start; w <= week; w = addDays(w, 7)) if (!s.weeks[w]?.sessions) next = setWeekSessions(next, w, (x) => x);
+  const layout = g.layout.map((l, i) => { const x = weekSessions(s, week).find((y) => y.slot === i); return x ? { ...l, dow: dow(x.date), time: x.time } : l; });
+  return patchCore(next, { program: { ...g, layout } });
+}
+
+export const setItems = (s: AppState, x: Session, f: (items: LiftItem[]) => LiftItem[]): AppState => {
+  const cur = weekSessions(s, weekOf(x.date)).find((y) => y.id === x.id) ?? x;
+  return updateSession(s, { ...cur, items: f(cur.items ?? []) });
+};
+const kindOf = (s: AppState, x: Session) => s.core.program?.blocks[x.block ?? -1]?.kind ?? "build";
+
+export function addExercise(s: AppState, x: Session, ex: Exercise, block: LiftItem["block"]): AppState {
+  const it: LiftItem = { ...prescribe(ex, block, kindOf(s, x)), id: uid(), ...(["main", "secondary", "accessory"].includes(block) ? { left: 2 } : {}) };
+  const order = ["prep", "power", "main", "secondary", "accessory", "core", "cond"];
+  return setItems(s, x, (all) => [...all, it].map((i, n) => [i, n] as const).sort((a, b) => order.indexOf(a[0].block) - order.indexOf(b[0].block) || a[1] - b[1]).map(([i]) => i));
+}
+/** Swap here, or here and for the rest of the block. Set count and effort carry over; reps refit the new lift. */
+export function swapExercise(s: AppState, x: Session, itemId: string, ex: Exercise, rest: boolean): AppState {
+  const old = weekSessions(s, weekOf(x.date)).find((y) => y.id === x.id)?.items?.find((i) => i.id === itemId);
+  if (!old) return s;
+  const refit = (i: LiftItem): LiftItem => ({ ...i, ...prescribe(ex, i.block, kindOf(s, x), i.sets), log: undefined });
+  let next = setItems(s, x, (all) => all.map((i) => (i.id === itemId ? refit(i) : i)));
+  const g = s.core.program;
+  if (!rest || !g || x.slot === undefined || x.block === undefined) return next;
+  const l = g.layout[x.slot];
+  if (l?.kind !== "lift") return next;
+  next = patchCore(next, { program: { ...g, blocks: g.blocks.map((b, bi) => (bi !== x.block ? b : { ...b, days: b.days.map((d, di) => (di !== l.day ? d : { ...d, items: d.items.map((i) => (i.id === itemId && i.ex === old.ex ? refit(i) : i)) })) })) } });
+  for (const [w, data] of Object.entries(next.weeks)) {
+    if (!data.sessions || w <= weekOf(x.date)) continue;
+    if (data.sessions.some((y) => y.slot === x.slot && y.block === x.block && !logged(y)))
+      next = setWeekSessions(next, w, (all) => all.map((y) => (y.slot === x.slot && y.block === x.block && !logged(y) ? { ...y, items: y.items?.map((i) => (i.id === itemId && i.ex === old.ex ? refit(i) : i)) } : y)));
+  }
+  return next;
+}
+/** Newest first. */
+export function history(s: AppState, ex: string, before: string): PastLift[] {
+  return Object.values(s.weeks).flatMap((w) => w.sessions ?? []).filter((x) => x.date < before)
+    .flatMap((x) => (x.items ?? []).filter((i) => i.ex === ex && i.log?.some((l) => l.done)).map((item) => ({ date: x.date, block: x.block, item })))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+export const exerciseOf = (s: AppState, id: string) => findExercise(id, s.core.exercises);
+export const isEasyWeek = (s: AppState, date: string) => {
+  const g = s.core.program; const at = g && locate(g, weekOf(date));
+  return !!(g && at && !at.finished && g.blocks[at.block].deload && at.week === g.blocks[at.block].weeks - 1);
+};
 
 /* picks */
 export const setSlot = (s: AppState, date: string, key: string, picks: Pick[]) =>

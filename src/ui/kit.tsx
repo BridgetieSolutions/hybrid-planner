@@ -5,6 +5,7 @@ import { isRun } from "../domain/engine";
 const PATHS = {
   today: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z",
   week: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  plan: "M4 20V10M10 20V4M16 20v-8M21 20H3",
   food: "M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 3c-2 1-3 4-3 7h3m0-7v18",
   cart: "M3 4h2l2.4 11h10.2L20 7H6M9 20h.01M17 20h.01",
   check: "m5 12.5 4.5 4.5L19 7.5",

@@ -6,8 +6,12 @@ import type { AppState, Session, SessionLog, SessionType, TimeSlot } from "../do
 import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
 import { Check, Icon, Seg, Sheet, sessionColor } from "./kit";
+import { LiftSummary, WorkoutSheet, setsDone } from "./workout";
+import { starterItems } from "../domain/program";
+import type { LiftType } from "../domain/types";
 
 const num = (v: string) => { const n = parseFloat(v.replace(",", ".")); return Number.isFinite(n) && n >= 0 ? n : undefined; };
+export const nameOf = (s: Session) => s.title ?? SESSION_NAMES[s.type];
 export const targetLine = (s: Session) =>
   [s.miles && `${s.miles} mi`, s.pace, s.hr && (/\d/.test(s.hr) ? `${s.hr} bpm` : `${s.hr} HR`)].filter(Boolean).join("  ·  ");
 
@@ -38,9 +42,10 @@ export function SessionCard({ s, onEdit, onMove }: { s: Session; onEdit: () => v
       <div className="flex items-start gap-1 pt-3 pr-1 pl-4">
         <div className="flex-1">
           <div className="text-[15px] font-semibold" style={{ color: sessionColor(s.type) }}>{s.time} {run ? "run" : s.type === "mobility" ? "mobility" : "lift"}</div>
-          <h3 className="text-[28px]">{SESSION_NAMES[s.type]}</h3>
+          <h3 className="text-[28px]">{nameOf(s)}</h3>
           {targetLine(s) && <p className="mt-1 font-display text-xl font-medium">{targetLine(s)}</p>}
           {s.notes && <p className="mt-1 text-[15px] text-dim">{s.notes}</p>}
+          {!run && <LiftSummary s={s} />}
           {actual && <p className="mt-1.5 text-[15px]"><span className="text-dim">Actual </span>{actual}</p>}
         </div>
         <Check on={!!log.done} label={`${SESSION_NAMES[s.type]} completed`} onClick={() => setLog({ done: !log.done })} />
@@ -49,9 +54,11 @@ export function SessionCard({ s, onEdit, onMove }: { s: Session; onEdit: () => v
       <div className="flex gap-1 px-2 pt-1 pb-2">
         <button className="btn bg-transparent px-2" onClick={onMove}><Icon n="move" size={18} />Move</button>
         <button className="btn bg-transparent px-2" onClick={onEdit}><Icon n="edit" size={18} />Edit</button>
+        {!run && <button className="btn ml-auto bg-ink text-ground" onClick={() => setOpen(true)}>{setsDone(s) ? "Continue" : "Open workout"}</button>}
         {run && <button className="btn ml-auto bg-transparent px-2" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close log" : "Log run"}</button>}
       </div>
-      {open && (
+      {open && !run && <WorkoutSheet id={s.id} date={s.date} onClose={() => setOpen(false)} />}
+      {open && run && (
         <div className="grid grid-cols-4 gap-2 px-4 pb-4">
           <LogField label="Miles" value={log.miles} onCommit={(v) => setLog({ miles: num(v), ...(num(v) ? { done: true } : {}) })} />
           <LogField label="Pace" text value={log.pace} onCommit={(v) => setLog({ pace: v || undefined })} />
@@ -107,7 +114,7 @@ export function MoveSheet({ s, onClose }: { s: Session; onClose: () => void }) {
     );
   };
   return (
-    <Sheet title={`Move ${SESSION_NAMES[s.type]}`} onClose={onClose}>
+    <Sheet title={`Move ${nameOf(s)}`} onClose={onClose}>
       <ul className="space-y-1.5">{weekDays(week).map(dayRow)}</ul>
       <h3 className="mt-5 mb-2 text-xl">Next week</h3>
       <ul className="space-y-1.5">{weekDays(addDays(week, 7)).map(dayRow)}</ul>
@@ -135,7 +142,7 @@ export function EditSheet({ s, onClose }: { s: Session; onClose: () => void }) {
   };
   const setType = (type: SessionType) => {
     const t = store.get().app.core.targets[type];
-    setX({ ...s, miles: undefined, pace: undefined, hr: undefined, notes: undefined, ...t, type, time: x.time });
+    setX({ ...s, miles: undefined, pace: undefined, hr: undefined, notes: undefined, title: undefined, slot: undefined, block: undefined, ...t, type, time: x.time, items: isRun({ type }) ? undefined : type === s.type ? s.items : starterItems(type as LiftType, store.get().app.core.profile) });
     setMiles(String(t.miles ?? ""));
   };
   const makeDefault = () => {
@@ -165,7 +172,7 @@ export function EditSheet({ s, onClose }: { s: Session; onClose: () => void }) {
         <button className="btn-main w-full" onClick={save}>Save session</button>
         <div className="flex flex-wrap gap-2">
           <button className="btn flex-1" onClick={makeDefault}>Use as default for this type</button>
-          <button className="btn text-warn" onClick={() => { store.set(P.deleteSession(store.get().app, s), `${SESSION_NAMES[s.type]} removed`); onClose(); }}>Remove</button>
+          <button className="btn text-warn" onClick={() => { store.set(P.deleteSession(store.get().app, s), `${nameOf(s)} removed`); onClose(); }}>Remove</button>
         </div>
       </div>
     </Sheet>

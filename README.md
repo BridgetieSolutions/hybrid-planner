@@ -1,6 +1,6 @@
 # Hybrid training planner
 
-Running, lifting, fueling and supplements in one phone-first app. React, TypeScript, Tailwind, Vite.
+Training blocks, lifting, running, fueling and supplements in one phone-first app. React, TypeScript, Tailwind, Vite.
 
 ## Put it on your iPhone with its own icon
 Every push to `main` runs the tests and publishes to GitHub Pages (Settings > Pages > Source: GitHub Actions).
@@ -17,6 +17,10 @@ Data stays on that phone, so export a backup from Foods > Backup.
 | File | What |
 |---|---|
 | `src/domain/fuelRules.ts` | Every fueling threshold, in one object. Tweak here. |
+| `src/domain/programRules.ts` | Every training threshold: goals, events, blocks, weekly set ranges, effort, deloads. |
+| `src/domain/exercises.ts` | Exercise library, one line per lift. |
+| `src/domain/program.ts` | Builds a program from the setup answers and works out each week. |
+| `src/domain/loads.ts` | Weight suggestions from logged sets. |
 | `src/domain/engine.ts` | `computeDayNutrition(todaySessions, tomorrowSessions)` |
 | `src/domain/supplements.ts` | Dose timing |
 | `src/domain/defaults.ts` | Default week, session targets, food bank, Momentous catalog |
