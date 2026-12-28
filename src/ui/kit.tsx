@@ -69,3 +69,11 @@ export function Sheet({ title, onClose, children, action }: { title: string; onC
     </dialog>
   );
 }
+
+/** Bridgetie app mark: same bridge on every app, only the cable changes. */
+export const Brand = () => (
+  <p className="mt-6 flex items-center gap-3 text-[14px] text-dim">
+    <svg width="40" height="40" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#FBF7F0" /><g transform="translate(0 -30)" fill="none" stroke="#3B2F2A" strokeWidth="26" strokeLinecap="round" strokeLinejoin="round"><path d="M84 340H428M156 172V400M356 206V400" /><path d="M156 262H206L234 204L272 304L296 262H356" stroke="#B5553A" strokeWidth="28" /></g></svg>
+    <span><b className="block text-[16px] font-semibold text-ink">Hybrid Planner</b>by <a className="underline underline-offset-4" href="https://bridgetie.com" target="_blank" rel="noopener noreferrer">Bridgetie</a></span>
+  </p>
+);

@@ -6,7 +6,7 @@ import { EVENTS, GOALS, KINDS } from "../domain/programRules";
 import type { Equipment, EventId, Experience, GoalId, Limit, Profile, Program } from "../domain/types";
 import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
-import { Icon, Seg } from "./kit";
+import { Brand, Icon, Seg } from "./kit";
 
 const DRAFT = "hybrid-planner-setup";
 interface Draft {
@@ -164,6 +164,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
           <p className="text-[14px] text-dim">{hadLogs ? "Replaces workouts you haven't logged from that week on. " : ""}Anything logged, your foods and your supplements stay.</p>
         </div>
       ) : <p className="text-dim">Something's missing. Go back and check your answers.</p>}
+      {i === 0 && <Brand />}
       {!review && cur.why && <p role="alert" className="mt-4 text-[15px] text-warn">{cur.why}</p>}
       <div className="fixed inset-x-0 bottom-0 border-t border-line bg-ground" style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         <div className="mx-auto flex max-w-xl gap-2 px-4 py-2.5">

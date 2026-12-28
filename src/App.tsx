@@ -7,7 +7,7 @@ import * as P from "./state/planner";
 import { store, useStore } from "./state/store";
 import { claudeDownload, inClaude } from "./storage/claudeArtifact";
 import { CarbCurve, FillBar, WindowCard, fillCount } from "./ui/fuel";
-import { Check, Dot, Icon, Sheet, Star, macroColor, sessionColor } from "./ui/kit";
+import { Brand, Check, Dot, Icon, Sheet, Star, macroColor, sessionColor } from "./ui/kit";
 import { AddSheet, EditSheet, Flag, MoveSheet, SessionCard, nameOf, targetLine } from "./ui/sessions";
 import { SuppCard } from "./ui/supps";
 import { PlanTab, programWeekLabel } from "./ui/plan";
@@ -334,6 +334,7 @@ function DataSheet({ onClose }: { onClose: () => void }) {
         try { setPending(P.parseBackup(await f.text())); setMsg(""); } catch (err) { setMsg((err as Error).message); }
       }} />
       <p role="status" className="mt-3 text-[15px]">{msg}</p>
+      <Brand />
     </Sheet>
   );
 }

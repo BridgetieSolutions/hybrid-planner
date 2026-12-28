@@ -6,7 +6,7 @@ import { EVENTS, GOALS, KINDS, VOLUME } from "../domain/programRules";
 import type { Muscle, Session } from "../domain/types";
 import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
-import { Icon, Sheet } from "./kit";
+import { Brand, Icon, Sheet } from "./kit";
 import { Timeline } from "./setup";
 import { setsDone } from "./workout";
 
@@ -67,7 +67,7 @@ export function PlanTab({ today, setup, openLift }: { today: string; setup: () =
             <div className="rounded-xl bg-panel p-4"><p><b className="font-display text-[28px] font-semibold">{p.weightLb} lb</b>{p.bodyFat !== undefined && <span className="text-dim"> at {p.bodyFat}% body fat, {leanMass(p.weightLb, p.bodyFat)} lb lean</span>}</p><p className="mt-1 text-[15px]">Protein: {lo}–{hi} g a day, 20 to 40 g at a time.</p>
               {body.length > 1 && <ul className="mt-3 space-y-0.5 text-[15px] text-dim">{[...body].reverse().slice(0, 6).map((e) => <li key={e.date} className="flex"><span className="w-20">{monthDay(e.date)}</span><span>{e.weightLb} lb{e.bodyFat !== undefined && `, ${e.bodyFat}%`}</span></li>)}</ul>}</div>
           </section>
-          <section className="text-[14px] text-dim"><h2 className="mb-1 text-xl text-ink">How it's built</h2><p>Your plan runs in blocks of 3 to 5 weeks, each with one job. Weekly set ranges, sets that climb, stopping short of failure and easy weeks follow work published by Dr. Mike Israetel. Movement patterns, stance variety and the order of each session follow Dr. Pat Davidson. Built from public summaries of their work, not affiliated with or endorsed by either. General guidance, not medical advice.</p></section>
+          <section className="text-[14px] text-dim"><h2 className="mb-1 text-xl text-ink">How it's built</h2><p>Your plan runs in blocks of 3 to 5 weeks, each with one job. Weekly set ranges, sets that climb, stopping short of failure and easy weeks follow work published by Dr. Mike Israetel. Movement patterns, stance variety and the order of each session follow Dr. Pat Davidson. Built from public summaries of their work, not affiliated with or endorsed by either. General guidance, not medical advice.</p><Brand /></section>
         </div>
       </div>
       {weigh && latest && <CheckIn onClose={() => setWeigh(false)} />}

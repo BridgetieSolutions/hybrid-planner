@@ -5,7 +5,7 @@ Phone-first planner that ties running, lifting, fueling and supplements to one s
 | | |
 |---|---|
 | **Lane** | Internal Products / Apps |
-| **Live** | https://neutralpulsenews.github.io/hybrid-planner/ |
+| **Live** | https://planner.bridgetie.com |
 | **Stack** | React, TypeScript, Tailwind, Vite, installable web app (PWA) |
 | **Run locally** | `npm install`, then `npm run dev` |
 | **Status** | Active |
