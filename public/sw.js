@@ -1,5 +1,5 @@
 // Offline support: pages go network-first so updates land; hashed assets are cached for good.
-const CACHE = "hybrid-v3";
+const CACHE = "hybrid-v4";
 // First visit: store the page plus every script, style and font it uses, so offline works right away.
 async function precache() {
   const cache = await caches.open(CACHE);

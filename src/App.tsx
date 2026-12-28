@@ -12,6 +12,7 @@ import { AddSheet, EditSheet, Flag, MoveSheet, SessionCard, nameOf, targetLine }
 import { SuppCard } from "./ui/supps";
 import { PlanTab, programWeekLabel } from "./ui/plan";
 import { Setup } from "./ui/setup";
+import { InstallGuide, needsInstall } from "./ui/install";
 import { WorkoutSheet } from "./ui/workout";
 import { proteinRange } from "./domain/body";
 
@@ -39,6 +40,7 @@ export default function App() {
   const [modal, setModal] = useState<Modal>(null);
   const { app } = useStore();
   const [setup, setSetup] = useState(false);
+  const [install, setInstall] = useState(needsInstall);
   const prev = useRef(today);
   useEffect(() => {
     if (prev.current === today) return;
@@ -48,6 +50,7 @@ export default function App() {
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
   const close = () => setModal(null);
   const goDay = (d: string) => { setDate(d); setTab("today"); };
+  if (install) return <InstallGuide onContinue={() => setInstall(false)} />;
   if (setup || !app.core.setupDone) return <><Setup onDone={() => { setSetup(false); setTab("plan"); window.scrollTo(0, 0); }} /><ToastBar /></>;
   return (
     <>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Macro, SessionType } from "../domain/types";
 import { isRun } from "../domain/engine";
 
@@ -71,9 +71,24 @@ export function Sheet({ title, onClose, children, action }: { title: string; onC
 }
 
 /** Bridgetie app mark: same bridge on every app, only the cable changes. */
+export const AppIcon = ({ size }: { size: number }) => (
+  <svg width={size} height={size} viewBox="0 0 512 512" className="shrink-0" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#FBF7F0" /><g transform="translate(0 -30)" fill="none" stroke="#3B2F2A" strokeWidth="26" strokeLinecap="round" strokeLinejoin="round"><path d="M84 340H428M156 172V400M356 206V400" /><path d="M156 262H206L234 204L272 304L296 262H356" stroke="#B5553A" strokeWidth="28" /></g></svg>
+);
+
+/** Phone share sheet when there is one, otherwise copy the link. */
+export function ShareButton() {
+  const [msg, setMsg] = useState("");
+  const share = async () => {
+    const url = "https://planner.bridgetie.com";
+    if (navigator.share) { try { await navigator.share({ title: "Hybrid Planner by Bridgetie", url }); } catch { /* closed without sharing */ } return; }
+    try { await navigator.clipboard.writeText(url); setMsg("Link copied"); } catch { setMsg("planner.bridgetie.com"); }
+  };
+  return <span className="ml-auto flex items-center gap-2"><span role="status">{msg}</span><button type="button" className="btn text-ink" onClick={share}>Share app</button></span>;
+}
 export const Brand = () => (
-  <p className="mt-6 flex items-center gap-3 text-[14px] text-dim">
-    <svg width="40" height="40" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#FBF7F0" /><g transform="translate(0 -30)" fill="none" stroke="#3B2F2A" strokeWidth="26" strokeLinecap="round" strokeLinejoin="round"><path d="M84 340H428M156 172V400M356 206V400" /><path d="M156 262H206L234 204L272 304L296 262H356" stroke="#B5553A" strokeWidth="28" /></g></svg>
+  <div className="mt-6 flex items-center gap-3 text-[14px] text-dim">
+    <AppIcon size={40} />
     <span><b className="block text-[16px] font-semibold text-ink">Hybrid Planner</b>by <a className="underline underline-offset-4" href="https://bridgetie.com" target="_blank" rel="noopener noreferrer">Bridgetie</a></span>
-  </p>
+    <ShareButton />
+  </div>
 );
