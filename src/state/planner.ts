@@ -6,7 +6,7 @@ import { findExercise } from "../domain/exercises";
 import type { PastLift } from "../domain/loads";
 import { buildProgram, locate, prescribe, programSessions, starterItems } from "../domain/program";
 import { isRun } from "../domain/engine";
-import type { Amount, AppState, CoreData, DayPicks, Exercise, Feel, Food, LiftItem, LiftType, MacroSlot, Macro, Pick, Profile, Session, SessionType, TimeSlot, WeekData } from "../domain/types";
+import type { Amount, AppState, Combo, CoreData, DayPicks, Exercise, Feel, Food, LiftItem, LiftType, MacroSlot, Macro, Pick, Profile, Session, SessionType, TimeSlot, WeekData } from "../domain/types";
 
 export const emptyWeek = (): WeekData => ({ sessions: null, picks: {}, taken: {}, grocery: [] });
 export const initialState = (): AppState => ({ core: defaultCore(), weeks: {} });
@@ -237,17 +237,37 @@ export function fillFavorites(s: AppState, dates: string[]): AppState {
   }), s);
 }
 
-export function saveCombo(s: AppState, date: string, name: string): AppState {
+/** A day's current picks, as the foods of a default day. */
+export function dayFoods(s: AppState, date: string): Record<string, string[]> {
   const day = picksOn(s, date);
   const keys = new Set(planFor(s, date).windows.flatMap((w) => w.slots.map((x) => x.key)));
-  const foods = Object.fromEntries(Object.entries(day).filter(([k, v]) => keys.has(k) && v.length).map(([k, v]) => [k, v.map((p) => p.foodId)]));
-  return patchCore(s, { combos: [...s.core.combos, { id: uid(), name, foods }] });
+  return Object.fromEntries(Object.entries(day).filter(([k, v]) => keys.has(k) && v.length).map(([k, v]) => [k, v.map((p) => p.foodId)]));
 }
-export function applyCombo(s: AppState, comboId: string, dates: string[]): AppState {
+/** Create or update a default day. */
+export const putCombo = (s: AppState, c: Combo): AppState => {
+  const foods = Object.fromEntries(Object.entries(c.foods).filter(([, v]) => v.length));
+  const next = { ...c, foods };
+  return patchCore(s, { combos: s.core.combos.some((x) => x.id === c.id) ? s.core.combos.map((x) => (x.id === c.id ? next : x)) : [...s.core.combos, next] });
+};
+/** Same meal and food type first; otherwise the default day's food of that type, nearest meal first. "Replace" keeps anything already eaten. */
+export function applyCombo(s: AppState, comboId: string, dates: string[], replace = false): AppState {
   const c = s.core.combos.find((x) => x.id === comboId);
   if (!c) return s;
-  const pool = Object.values(c.foods).flat();
-  return dates.reduce((st, d) => fillDay(st, d, (slot) => c.foods[slot.key] ?? byMacro(s, pool, slot.macros).slice(0, 1)), s);
+  const live = new Set(s.core.foods.filter((f) => !f.archived).map((f) => f.id));
+  const meals = ["preRun", "breakfast", "lunch", "midday", "afternoon", "dinner"];
+  const at = (key: string) => meals.indexOf(key.split(":")[0]);
+  const foods = Object.entries(c.foods).map(([k, v]) => [k, v.filter((id) => live.has(id))] as const);
+  return dates.reduce((st, d) => {
+    let base = st;
+    if (replace) base = patchWeek(st, weekOf(d), (w) => ({ picks: { ...w.picks, [d]: Object.fromEntries(Object.entries(w.picks[d] ?? {}).filter(([, v]) => v.some((p) => p.eaten))) } }));
+    return fillDay(base, d, (slot) => {
+      const exact = foods.find(([k]) => k === slot.key)?.[1];
+      if (exact?.length) return exact;
+      const near = [...foods].sort((a, b) => Math.abs(at(a[0]) - at(slot.key)) - Math.abs(at(b[0]) - at(slot.key)));
+      for (const [, ids] of near) { const hit = byMacro(s, ids, slot.macros)[0]; if (hit) return [hit]; }
+      return [];
+    });
+  }, s);
 }
 export const clearDay = (s: AppState, date: string) =>
   patchWeek(s, weekOf(date), (w) => ({ picks: { ...w.picks, [date]: {} } }));

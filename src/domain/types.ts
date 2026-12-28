@@ -83,6 +83,7 @@ export interface Pick {
 /** slot key -> foods picked */
 export type DayPicks = Record<string, Pick[]>;
 
+/** A default meal day. */
 export interface Combo {
   id: string;
   name: string;

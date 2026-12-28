@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SUPPLEMENTS } from "./defaults";
-import { computeDayNutrition as plan, conflictsFor } from "./engine";
+import { allSlots, computeDayNutrition as plan, conflictsFor } from "./engine";
 import { computeDoses } from "./supplements";
 import type { DayPlan, Session, SessionType, TimeSlot, WindowId } from "./types";
 import * as P from "../state/planner";
@@ -149,12 +149,27 @@ describe("picks and grocery", () => {
     expect(P.picksOn(st, next[0])["breakfast:protein"][0].foodId).toBe("steak");
     for (const d of next) for (const x of P.planFor(st, d).windows.flatMap((w) => w.slots)) expect(P.picksOn(st, d)[x.key]?.length).toBe(1);
   });
-  it("combo saves and applies to another day type", () => {
-    let st = P.setSlot(P.initialState(), mon, "breakfast:complex", [{ foodId: "oats" }]);
-    st = P.saveCombo(st, mon, "A");
-    st = P.applyCombo(st, st.core.combos[0].id, [tue]);
-    expect(P.picksOn(st, tue)["breakfast:complex"][0].foodId).toBe("oats");
-    expect(P.picksOn(st, tue)["lunch:complex"][0].foodId).toBe("oats");
+  it("default days: fill what they can, never overwrite, borrow the nearest meal, replace only uneaten", () => {
+    let st = P.putCombo(P.initialState(), { id: "a", name: "A", foods: { "breakfast:complex": ["oats"], "dinner:protein": ["steak"], "lunch:protein": ["turkey"], "dinner:greens": [] } });
+    expect(st.core.combos[0].foods["dinner:greens"]).toBeUndefined();
+    st = P.setSlot(st, tue, "breakfast:protein", [{ foodId: "eggs", eaten: true }]);
+    st = P.setSlot(st, tue, "lunch:complex", [{ foodId: "pasta" }]);
+    const f = P.picksOn(P.applyCombo(st, "a", [tue]), tue);
+    const id = (x: typeof f, k: string) => x[k]?.[0]?.foodId;
+    expect([id(f, "breakfast:protein"), id(f, "lunch:complex"), id(f, "breakfast:complex"), id(f, "dinner:complex")]).toEqual(["eggs", "pasta", "oats", "oats"]);
+    expect([id(f, "midday:protein"), id(f, "afternoon:protein"), id(f, "dinner:protein")]).toEqual(["turkey", "steak", "steak"]);
+    expect(f["lunch:greens"]).toBeUndefined();
+    const r = P.picksOn(P.applyCombo(st, "a", [tue], true), tue);
+    expect([id(r, "breakfast:protein"), id(r, "lunch:complex")]).toEqual(["eggs", "oats"]);
+    expect(P.putCombo(st, { ...st.core.combos[0], name: "B" }).core.combos.map((c) => c.name)).toEqual(["B"]);
+    const gone = P.patchFood(st, "oats", { archived: true });
+    expect(P.picksOn(P.applyCombo(gone, "a", [tue]), tue)["breakfast:complex"]).toBeUndefined();
+  });
+  it("the default-day editor covers every slot any day can have", () => {
+    const keys = new Set(allSlots().flatMap((w) => w.slots.map((s) => s.key)));
+    const all: SessionType[] = ["long", "speed", "medium", "easy", "lower", "upper", "full", "mobility"];
+    for (const a of [undefined, ...all]) for (const b of [undefined, ...all]) for (const n of [undefined, ...all]) for (const flip of [false, true])
+      for (const w of plan([...(a ? [s(a, flip ? "PM" : "AM")] : []), ...(b ? [s(b, flip ? "AM" : "PM")] : [])], n ? [s(n)] : []).windows) for (const x of w.slots) expect(keys.has(x.key), x.key).toBe(true);
   });
   it("amounts are off by default, survive eating and re-picking, remember the unit, and clear", () => {
     let st = P.setSlot(P.initialState(), mon, "lunch:protein", [{ foodId: "eggs", eaten: true }, { foodId: "steak" }]);

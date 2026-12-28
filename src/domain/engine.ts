@@ -89,6 +89,19 @@ export function computeDayNutrition(today: Planned[], tomorrow: Planned[], rules
   };
 }
 
+/** Every slot any day can have, in meal order. Used to build default days that work on all of them. */
+export function allSlots(rules: Rules = FUEL_RULES): MealWindow[] {
+  const day = (...x: [Session["type"], Session["time"]][]) => x.map(([type, time]) => ({ type, time }));
+  const hard = day(["long", "AM"]);
+  const plans = [day(["medium", "AM"], ["upper", "PM"]), day(["upper", "AM"], ["medium", "PM"]), [], day(["upper", "PM"]), day(["medium", "AM"])].map((d) => computeDayNutrition(d, hard, rules));
+  const order: WindowId[] = ["preRun", "breakfast", "lunch", "midday", "afternoon", "dinner"];
+  return order.map((id) => {
+    const slots = new Map<string, MacroSlot>();
+    for (const w of plans.flatMap((p) => p.windows)) if (w.id === id) for (const s of w.slots) if (!slots.has(s.key)) slots.set(s.key, { key: s.key, macros: s.macros });
+    return { id, label: WINDOW_LABELS[id], slots: [...slots.values()].sort((a, b) => MACRO_ORDER.indexOf(a.macros[0]) - MACRO_ORDER.indexOf(b.macros[0])) };
+  }).filter((w) => w.slots.length);
+}
+
 /** Non-blocking flags for `day`, given the following day. */
 export function conflictsFor(day: Planned[], next: Planned[], rules: Rules = FUEL_RULES): string[] {
   return day.flatMap((a) =>

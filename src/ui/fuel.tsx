@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { MACRO_NAMES } from "../domain/defaults";
-import { carbRank } from "../domain/engine";
-import { UNITS, type AmountUnit, type DayPlan, type MacroSlot, type MealWindow, type Pick } from "../domain/types";
+import { allSlots, carbRank } from "../domain/engine";
+import { UNITS, type AmountUnit, type AppState, type Combo, type DayPlan, type Macro, type MacroSlot, type MealWindow, type Pick } from "../domain/types";
 import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
-import { Check, Dot, Icon, Sheet, Star, macroColor } from "./kit";
+import { Check, Dot, Icon, Seg, Sheet, Star, macroColor } from "./kit";
 
 const SHORT: Record<string, string> = { preRun: "Pre-run", breakfast: "Bkfst", lunch: "Lunch", midday: "Midday", afternoon: "Post", dinner: "Dinner" };
 const dinnerWhy = (p: DayPlan) => p.windows.find((w) => w.id === "dinner")?.slots.find((s) => s.macros[0] === "complex" && s.reason?.endsWith("tomorrow"))?.reason;
@@ -91,30 +91,35 @@ function AmountRow({ p, name, showName, date, slot }: { p: Pick; name: string; s
 function PickSheet({ slot, where, date, onClose }: { slot: MacroSlot; where: string; date: string; onClose: () => void }) {
   const { app } = useStore();
   const picks = P.picksOn(app, date)[slot.key] ?? [];
-  const [multi, setMulti] = useState(picks.length > 1);
+  return <FoodPicker title={slotName(slot)} sub={`${where}${slot.level ? `, ${slot.level.toLowerCase()} portion` : ""}${slot.reason ? `. ${slot.reason}` : ""}`} macros={slot.macros} ids={picks.map((p) => p.foodId)} onClose={onClose}
+    put={(ids, st = store.get().app) => store.set(P.setSlot(st, date, slot.key, ids.map((foodId) => picks.find((p) => p.foodId === foodId) ?? { foodId })))} />;
+}
+
+/** Bottom sheet of foods for one slot. `put` gets the new selection, plus the state to build on when a food was just created. */
+export function FoodPicker({ title, sub, macros, ids, put, onClose }: { title: string; sub: string; macros: Macro[]; ids: string[]; put: (ids: string[], st?: AppState) => void; onClose: () => void }) {
+  const { app } = useStore();
+  const [multi, setMulti] = useState(ids.length > 1);
   const [name, setName] = useState("");
-  const foods = app.core.foods.filter((f) => !f.archived && slot.macros.includes(f.macro)).sort((a, b) => Number(!!b.fav) - Number(!!a.fav));
-  const put = (ids: string[], st = store.get().app) => store.set(P.setSlot(st, date, slot.key, ids.map((foodId) => picks.find((p) => p.foodId === foodId) ?? { foodId })));
+  const foods = app.core.foods.filter((f) => !f.archived && macros.includes(f.macro)).sort((a, b) => Number(!!b.fav) - Number(!!a.fav));
   const tap = (id: string) => {
-    const has = picks.some((p) => p.foodId === id);
-    if (multi) return put(has ? picks.filter((p) => p.foodId !== id).map((p) => p.foodId) : [...picks.map((p) => p.foodId), id]);
+    if (multi) return put(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
     put([id]); onClose();
   };
   const add = () => {
     const n = name.trim();
     if (!n) return;
-    const st = P.addFood(store.get().app, n, slot.macros[0]);
-    const f = st.core.foods.find((x) => x.macro === slot.macros[0] && x.name.toLowerCase() === n.toLowerCase())!;
-    put(multi ? [...picks.map((p) => p.foodId), f.id] : [f.id], st);
+    const st = P.addFood(store.get().app, n, macros[0]);
+    const f = st.core.foods.find((x) => x.macro === macros[0] && x.name.toLowerCase() === n.toLowerCase())!;
+    put(multi ? [...ids, f.id] : [f.id], st);
     setName(""); if (!multi) onClose();
   };
   return (
-    <Sheet title={slotName(slot)} onClose={onClose}
+    <Sheet title={title} onClose={onClose}
       action={<button className={`btn ${multi ? "bg-ink text-ground" : ""}`} aria-pressed={multi} onClick={() => setMulti(!multi)}>Pick several</button>}>
-      <p className="mb-2 text-[15px] text-dim">{where}{slot.level && `, ${slot.level.toLowerCase()} portion`}{slot.reason && `. ${slot.reason}`}</p>
+      <p className="mb-2 text-[15px] text-dim">{sub}</p>
       <ul className="grid grid-cols-2 gap-1.5">
         {foods.map((f) => {
-          const on = picks.some((p) => p.foodId === f.id);
+          const on = ids.includes(f.id);
           return (
             <li key={f.id}><button aria-pressed={on} onClick={() => tap(f.id)}
               className={`flex min-h-13 w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-base leading-tight font-medium ${on ? "bg-ink text-ground" : "bg-raised"}`}>
@@ -127,7 +132,7 @@ function PickSheet({ slot, where, date, onClose }: { slot: MacroSlot; where: str
         <input className="field" aria-label="Add a food" placeholder="Add a food" value={name} onChange={(e) => setName(e.target.value)} />
         <button className="btn" disabled={!name.trim()}>Add</button>
       </form>
-      {picks.length > 0 && <button className="btn mt-2 w-full" onClick={() => { put([]); onClose(); }}>Clear this slot</button>}
+      {ids.length > 0 && <button className="btn mt-2 w-full" onClick={() => { put([]); onClose(); }}>Clear this slot</button>}
     </Sheet>
   );
 }
@@ -144,35 +149,87 @@ export const fillCount = (app: ReturnType<typeof store.get>["app"], dates: strin
 /** One-tap fills. Only touches empty slots. */
 export function FillBar({ dates, noun, saveFrom }: { dates: string[]; noun: string; saveFrom?: string }) {
   const { app } = useStore();
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState("");
+  const [open, setOpen] = useState(false);
   const { filled, total } = fillCount(app, dates);
-  const run = (next: typeof app, none: string) => {
+  const run = (next: AppState, none: string) => {
     const got = fillCount(next, dates).filled - filled;
     if (got) store.set(next, `Filled ${got} slot${got === 1 ? "" : "s"}`); else store.say(filled === total ? `Every slot in this ${noun} is filled` : none);
   };
   return (
     <div>
       <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">
+        {app.core.combos.map((c) => <button key={c.id} className="btn shrink-0 bg-ink text-ground" onClick={() => run(P.applyCombo(app, c.id, dates), `${c.name} has nothing for the open slots`)}>{c.name}</button>)}
+        <button className="btn shrink-0" onClick={() => setOpen(true)}>{app.core.combos.length ? "Default days" : "Set up default days"}</button>
         <button className="btn shrink-0" onClick={() => run(P.repeatLastWeek(app, dates), "Nothing picked last week to repeat yet")}>Repeat last week</button>
         <button className="btn shrink-0" onClick={() => run(P.fillFavorites(app, dates), "Star foods in Foods first, then this fills from them")}>Favorites</button>
-        {app.core.combos.map((c) => (
-          <span key={c.id} className="flex shrink-0 rounded-lg bg-raised">
-            <button className="min-h-11 pl-3.5 text-[15px] font-medium" onClick={() => run(P.applyCombo(app, c.id, dates), "That combo has nothing for the open slots")}>{c.name}</button>
-            <button className="icon-btn w-9" aria-label={`Delete combo ${c.name}`} onClick={() => store.set(P.patchCore(app, { combos: app.core.combos.filter((x) => x !== c) }), `${c.name} deleted`)}><Icon n="x" size={16} /></button>
-          </span>
-        ))}
-        {saveFrom && filled > 0 && <button className="btn shrink-0" onClick={() => setNaming(true)}>Save as combo</button>}
         {saveFrom && filled > 0 && <button className="btn shrink-0" onClick={() => store.set(P.clearDay(app, saveFrom), "Day cleared")}>Clear day</button>}
       </div>
-      {naming && saveFrom && (
-        <Sheet title="Save as combo" onClose={() => setNaming(false)}>
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; store.set(P.saveCombo(app, saveFrom, name.trim()), `${name.trim()} saved`); setName(""); setNaming(false); }}>
-            <input className="field" aria-label="Combo name" placeholder="Long run day" value={name} onChange={(e) => setName(e.target.value)} />
-            <button className="btn-main" disabled={!name.trim()}>Save</button>
-          </form>
-        </Sheet>
-      )}
+      {open && <DefaultDays dates={dates} noun={noun} saveFrom={saveFrom} onClose={() => setOpen(false)} />}
     </div>
+  );
+}
+
+const count = (c: Combo) => Object.values(c.foods).flat().length;
+
+export function DefaultDays({ dates, noun, saveFrom, onClose }: { dates: string[]; noun: string; saveFrom?: string; onClose: () => void }) {
+  const { app } = useStore();
+  const [edit, setEdit] = useState<Combo | null>(null);
+  const [mode, setMode] = useState<"fill" | "replace">("fill");
+  const { filled } = fillCount(app, dates);
+  const name = (id: string) => app.core.foods.find((f) => f.id === id && !f.archived)?.name;
+  const use = (c: Combo) => {
+    const next = P.applyCombo(app, c.id, dates, mode === "replace");
+    const now = fillCount(next, dates);
+    if (mode === "fill" && now.filled === filled) { store.say(now.filled === now.total ? `Every slot in this ${noun} is filled` : `${c.name} has nothing for the open slots`); return; }
+    store.set(next, `${c.name} used: ${now.filled} of ${now.total} slots filled`);
+    onClose();
+  };
+  const fresh = (foods: Record<string, string[]>): Combo => ({ id: P.uid(), name: "", foods });
+  return (
+    <Sheet title="Default days" onClose={onClose}>
+      <p className="mb-3 text-[15px] text-dim">A default fills whatever it can on this {noun}. If a meal isn't in the default, it uses your closest pick of the same food type.</p>
+      {filled > 0 && app.core.combos.length > 0 && <div className="mb-3"><Seg label="When slots already have food" value={mode} options={[["fill", "Fill empty slots"], ["replace", "Replace uneaten"]]} onChange={setMode} /></div>}
+      <ul className="space-y-1.5">
+        {app.core.combos.map((c) => (
+          <li key={c.id} className="flex items-center gap-1 rounded-xl bg-raised py-2 pr-1.5 pl-3.5">
+            <span className="flex-1"><b className="block text-[17px] font-medium">{c.name}</b><span className="line-clamp-2 text-[14px] text-dim">{[...new Set(Object.values(c.foods).flat())].map(name).filter(Boolean).join(", ") || "No foods yet"}</span></span>
+            <button className="icon-btn" aria-label={`Edit ${c.name}`} onClick={() => setEdit(c)}><Icon n="edit" size={18} /></button>
+            <button className="btn bg-ink text-ground" aria-label={`Use ${c.name}`} disabled={!count(c)} onClick={() => use(c)}>Use</button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 space-y-2">
+        <button className="btn w-full" onClick={() => setEdit(fresh({}))}><Icon n="plus" size={18} />New default day</button>
+        {saveFrom && filled > 0 && <button className="btn w-full" onClick={() => setEdit(fresh(P.dayFoods(app, saveFrom)))}>Start from this day's picks</button>}
+      </div>
+      {edit && <EditDefault start={edit} onClose={() => setEdit(null)} />}
+    </Sheet>
+  );
+}
+
+const SLOTS = allSlots();
+function EditDefault({ start, onClose }: { start: Combo; onClose: () => void }) {
+  const { app } = useStore();
+  const [c, setC] = useState(start);
+  const [slot, setSlot] = useState<{ s: MacroSlot; where: string } | null>(null);
+  const exists = app.core.combos.some((x) => x.id === c.id);
+  const food = (id: string) => app.core.foods.find((f) => f.id === id);
+  const ok = c.name.trim().length > 0 && count(c) > 0;
+  const save = () => { store.set(P.putCombo(store.get().app, { ...c, name: c.name.trim() }), `${c.name.trim()} saved`); onClose(); };
+  return (
+    <Sheet title={exists ? "Edit default day" : "New default day"} onClose={onClose} action={<button className="btn bg-ink text-ground" disabled={!ok} onClick={save}>Save</button>}>
+      <label className="mb-1 block text-[14px] text-dim">Name<input className="field mt-1 text-ink" placeholder="Run day, Rest day, Travel" value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></label>
+      <p className="mb-3 text-[14px] text-dim">Pick what you usually eat. Skip anything you like; meals a day doesn't need are ignored.</p>
+      {SLOTS.map((w) => (
+        <section key={w.id} className="mb-4"><h3 className="mb-1.5 text-xl">{w.label}</h3>
+          <ul className="space-y-1">{w.slots.map((s) => { const names = (c.foods[s.key] ?? []).map(food).filter((f) => f && !f.archived).map((f) => f!.name); return (
+            <li key={s.key}><button className="flex min-h-13 w-full items-center gap-2 rounded-lg bg-raised px-3 py-1.5 text-left" onClick={() => setSlot({ s, where: w.label })}>
+              <span className="flex-1">{names.length > 0 && <span className="block text-[17px] font-medium">{names.join(" + ")}</span>}<span className="flex items-center gap-1.5 text-[14px] text-dim"><Dot c={macroColor(s.macros[0])} />{slotName(s)}</span></span>{!names.length && <span className="text-dim"><Icon n="plus" size={20} /></span>}</button></li>); })}</ul>
+        </section>
+      ))}
+      {exists && <button className="btn w-full text-warn" onClick={() => { store.set(P.patchCore(app, { combos: app.core.combos.filter((x) => x.id !== c.id) }), `${start.name} deleted`); onClose(); }}>Delete this default day</button>}
+      {slot && <FoodPicker title={slotName(slot.s)} sub={slot.where} macros={slot.s.macros} ids={c.foods[slot.s.key] ?? []} onClose={() => setSlot(null)}
+        put={(ids, st) => { if (st) store.set(st); setC((x) => ({ ...x, foods: { ...x.foods, [slot.s.key]: ids } })); }} />}
+    </Sheet>
   );
 }
