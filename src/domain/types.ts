@@ -68,11 +68,17 @@ export interface Food {
   fav?: boolean;
   archived?: boolean; // removed from the bank, kept so old picks still have a name
   magnesiumMg?: number;
+  unit?: AmountUnit; // last unit used when recording amounts
 }
+
+export const UNITS = ["g", "oz", "cup", "tbsp", "piece", "scoop", "serving"] as const;
+export type AmountUnit = (typeof UNITS)[number];
+export interface Amount { n: number; unit: AmountUnit }
 
 export interface Pick {
   foodId: string;
   eaten?: boolean;
+  amount?: Amount;
 }
 /** slot key -> foods picked */
 export type DayPicks = Record<string, Pick[]>;
@@ -130,6 +136,8 @@ export interface CoreData {
   body: BodyEntry[];
   exercises: Exercise[]; // the user's own
   setupDone: boolean;
+  /** Optional: record how much of each food was eaten. Off by default. */
+  trackAmounts: boolean;
 }
 
 export interface WeekData {

@@ -156,6 +156,16 @@ describe("picks and grocery", () => {
     expect(P.picksOn(st, tue)["breakfast:complex"][0].foodId).toBe("oats");
     expect(P.picksOn(st, tue)["lunch:complex"][0].foodId).toBe("oats");
   });
+  it("amounts are off by default, survive eating and re-picking, remember the unit, and clear", () => {
+    let st = P.setSlot(P.initialState(), mon, "lunch:protein", [{ foodId: "eggs", eaten: true }, { foodId: "steak" }]);
+    expect(st.core.trackAmounts).toBe(false);
+    st = P.setAmount(st, mon, "lunch:protein", "steak", { n: 6, unit: "oz" });
+    expect(P.picksOn(st, mon)["lunch:protein"]).toEqual([{ foodId: "eggs", eaten: true }, { foodId: "steak", amount: { n: 6, unit: "oz" } }]);
+    expect(st.core.foods.find((f) => f.id === "steak")?.unit).toBe("oz");
+    expect(P.picksOn(P.parseBackup(P.exportJson(st)), mon)).toEqual(P.picksOn(st, mon));
+    st = P.setAmount(st, mon, "lunch:protein", "steak");
+    expect(P.picksOn(st, mon)["lunch:protein"][1]).toEqual({ foodId: "steak" });
+  });
   it("backup round-trips and rejects junk", () => {
     const st = P.setSlot(P.initialState(), mon, "lunch:protein", [{ foodId: "eggs" }]);
     expect(P.parseBackup(P.exportJson(st))).toEqual(st);

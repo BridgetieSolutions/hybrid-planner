@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { MACRO_NAMES } from "../domain/defaults";
 import { carbRank } from "../domain/engine";
-import type { DayPlan, MacroSlot, MealWindow } from "../domain/types";
+import { UNITS, type AmountUnit, type DayPlan, type MacroSlot, type MealWindow, type Pick } from "../domain/types";
 import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
 import { Check, Dot, Icon, Sheet, Star, macroColor } from "./kit";
@@ -50,7 +50,8 @@ function SlotRow({ s, date, onOpen }: { s: MacroSlot; date: string; onOpen: () =
     </span>
   );
   return (
-    <li className="flex items-center rounded-lg bg-raised">
+    <li className="rounded-lg bg-raised">
+     <div className="flex items-center">
       <button className="flex min-h-14 flex-1 items-center gap-2 px-2.5 py-1.5 text-left" onClick={onOpen}>
         <span className="flex-1">
           {picks.length > 0 && <span className={`block text-[17px] font-medium ${done ? "text-dim line-through" : ""}`}>{picks.map((p) => name(p.foodId)).join(" + ")}</span>}
@@ -59,7 +60,31 @@ function SlotRow({ s, date, onOpen }: { s: MacroSlot; date: string; onOpen: () =
         {!picks.length && <span className="text-dim"><Icon n="plus" size={20} /></span>}
       </button>
       {picks.length > 0 && <Check on={done} label={`Ate ${picks.map((p) => name(p.foodId)).join(", ")}`} onClick={() => store.set(P.setSlot(app, date, s.key, picks.map((p) => ({ ...p, eaten: !done }))))} />}
+     </div>
+     {app.core.trackAmounts && picks.map((p) => <AmountRow key={p.foodId} p={p} name={name(p.foodId)} showName={picks.length > 1} date={date} slot={s.key} />)}
     </li>
+  );
+}
+
+const PLURAL: Partial<Record<AmountUnit, string>> = { cup: "cups", piece: "pieces", scoop: "scoops", serving: "servings" };
+
+function AmountRow({ p, name, showName, date, slot }: { p: Pick; name: string; showName: boolean; date: string; slot: string }) {
+  const { app } = useStore();
+  const [text, setText] = useState(p.amount ? String(p.amount.n) : "");
+  const [unit, setUnit] = useState<AmountUnit>(p.amount?.unit ?? app.core.foods.find((f) => f.id === p.foodId)?.unit ?? "serving");
+  const save = (t: string, u: AmountUnit) => {
+    const v = parseFloat(t.replace(",", "."));
+    const n = Number.isFinite(v) && v > 0 ? v : undefined;
+    if (n === undefined) setText("");
+    if (n === p.amount?.n && (n === undefined || u === p.amount?.unit)) return;
+    store.set(P.setAmount(store.get().app, date, slot, p.foodId, n === undefined ? undefined : { n, unit: u }));
+  };
+  return (
+    <div className="flex items-center gap-1.5 px-2.5 pb-2">
+      <span className="flex-1 text-[14px] text-dim">{showName ? name : "Amount"}</span>
+      <input className="field w-20 bg-panel text-center" inputMode="decimal" aria-label={`Amount of ${name}`} placeholder="0" value={text} onChange={(e) => setText(e.target.value)} onBlur={() => save(text, unit)} />
+      <select className="field w-28 bg-panel" aria-label={`Unit for ${name}`} value={unit} onChange={(e) => { const u = e.target.value as AmountUnit; setUnit(u); save(text, u); }}>{UNITS.map((u) => <option key={u} value={u}>{PLURAL[u] ?? u}</option>)}</select>
+    </div>
   );
 }
 

@@ -6,7 +6,7 @@ import { findExercise } from "../domain/exercises";
 import type { PastLift } from "../domain/loads";
 import { buildProgram, locate, prescribe, programSessions, starterItems } from "../domain/program";
 import { isRun } from "../domain/engine";
-import type { AppState, CoreData, DayPicks, Exercise, Feel, Food, LiftItem, LiftType, MacroSlot, Macro, Pick, Profile, Session, SessionType, TimeSlot, WeekData } from "../domain/types";
+import type { Amount, AppState, CoreData, DayPicks, Exercise, Feel, Food, LiftItem, LiftType, MacroSlot, Macro, Pick, Profile, Session, SessionType, TimeSlot, WeekData } from "../domain/types";
 
 export const emptyWeek = (): WeekData => ({ sessions: null, picks: {}, taken: {}, grocery: [] });
 export const initialState = (): AppState => ({ core: defaultCore(), weeks: {} });
@@ -180,6 +180,16 @@ export const isEasyWeek = (s: AppState, date: string) => {
 /* picks */
 export const setSlot = (s: AppState, date: string, key: string, picks: Pick[]) =>
   patchWeek(s, weekOf(date), (w) => ({ picks: { ...w.picks, [date]: { ...w.picks[date], [key]: picks } } }));
+
+/** Record how much of one food was eaten. No amount clears it. The unit is remembered for that food. */
+export function setAmount(s: AppState, date: string, key: string, foodId: string, amount?: Amount): AppState {
+  const next = setSlot(s, date, key, (picksOn(s, date)[key] ?? []).map((p) => {
+    if (p.foodId !== foodId) return p;
+    const { amount: _a, ...rest } = p;
+    return amount ? { ...rest, amount } : rest;
+  }));
+  return amount ? patchFood(next, foodId, { unit: amount.unit }) : next;
+}
 
 type Chooser = (slot: MacroSlot, index: number) => string[];
 /** Fill only the empty slots; never overwrites a pick. */

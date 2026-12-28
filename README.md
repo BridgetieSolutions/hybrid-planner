@@ -24,7 +24,7 @@ A Bridgetie Solutions, LLC project.
 ## Put it on your iPhone with its own icon
 Every push to `main` runs the tests and publishes to GitHub Pages (Settings > Pages > Source: GitHub Actions).
 Open the published address in Safari, tap Share, then Add to Home Screen. It opens full screen and works offline.
-Data stays on that phone, so export a backup from Foods > Backup.
+Data stays on that phone, so export a backup from Foods > Settings.
 
 ## Work on the code
     npm install

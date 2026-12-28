@@ -241,7 +241,7 @@ function FoodBank({ open }: { open: Open }) {
   const foods = app.core.foods.filter((f) => f.macro === macro && !f.archived);
   return (
     <div className="mx-auto max-w-2xl">
-      <header className="flex items-center pb-3"><h1 className="flex-1 text-[38px]">Foods</h1><button className="btn" onClick={() => open({ kind: "data" })}><Icon n="data" size={18} />Backup</button></header>
+      <header className="flex items-center pb-3"><h1 className="flex-1 text-[38px]">Foods</h1><button className="btn" onClick={() => open({ kind: "data" })}><Icon n="data" size={18} />Settings</button></header>
       <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Category">
         {MACROS.map((m) => (
           <button key={m} aria-pressed={m === macro} onClick={() => setMacro(m)} className={`flex min-h-12 items-center gap-1.5 rounded-lg px-2.5 text-left text-[14px] leading-tight font-medium ${m === macro ? "bg-ink text-ground" : "bg-panel"}`}><Dot c={macroColor(m)} />{MACRO_NAMES[m]}</button>
@@ -317,7 +317,12 @@ function DataSheet({ onClose }: { onClose: () => void }) {
   const copy = async () => { try { await navigator.clipboard.writeText(P.exportJson(app)); setMsg("Backup copied."); } catch { setMsg("Couldn't copy here. Use Export."); } };
   const status = { local: "Saved in this browser only. Export a backup now and then.", connecting: "Connecting to your account storage.", synced: "Saved to your account.", saving: "Saving to your account.", error: "Couldn't reach your account storage. Changes are kept in this browser." }[sync];
   return (
-    <Sheet title="Backup" onClose={onClose}>
+    <Sheet title="Settings" onClose={onClose}>
+      <button type="button" role="switch" aria-checked={app.core.trackAmounts} onClick={() => store.set(P.patchCore(app, { trackAmounts: !app.core.trackAmounts }))} className="mb-5 flex min-h-14 w-full items-center gap-3 rounded-xl bg-raised px-4 py-2.5 text-left">
+        <span className="flex-1"><span className="block text-[17px] font-medium">Record food amounts</span><span className="text-[14px] text-dim">Adds an optional amount to each food you pick.</span></span>
+        <span className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 ${app.core.trackAmounts ? "justify-end bg-ink" : "bg-ground"}`}><span className={`size-6 rounded-full ${app.core.trackAmounts ? "bg-ground" : "bg-dim"}`} /></span>
+      </button>
+      <h3 className="mb-1 text-xl">Backup</h3>
       <p className="mb-3 text-[15px] text-dim">{status}</p>
       {pending ? (
         <div className="space-y-2 rounded-lg bg-raised p-3">
