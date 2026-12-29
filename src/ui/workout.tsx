@@ -8,6 +8,7 @@ import * as P from "../state/planner";
 import { store, useStore } from "../state/store";
 import { shareWorkout } from "./share";
 import { MaxSheet } from "./maxes";
+import { DemoSheet } from "./figure";
 import { Check, Icon, Seg, Sheet } from "./kit";
 
 const unitOf = (e: Exercise) => (e.unit === "reps" ? "" : ` ${e.unit}`);
@@ -97,6 +98,7 @@ function Lift({ item, s, easy, editing, onEdit, onSwap, onLog, onChange, onRemov
   const max = P.currentMax(app, item.ex, s.date);
   const tip = suggestLoad(item, e, past, s.block, easy, max);
   const [askMax, setAskMax] = useState(false);
+  const [demo, setDemo] = useState(false);
   const own = max && max.source !== "related";
   const weighted = takesWeight(item, e);
   const hard = ["main", "secondary", "accessory"].includes(item.block);
@@ -114,7 +116,11 @@ function Lift({ item, s, easy, editing, onEdit, onSwap, onLog, onChange, onRemov
       </div>
       {last && <p className="mt-1 text-[14px] text-dim">Last: {last}</p>}
       {weighted && tip.why && <p className="mt-1 text-[14px]">{tip.weight !== undefined && <b className="font-semibold">{tip.weight} lb{isEach(e) ? " each" : ""}. </b>}<span className="text-dim">{tip.why}</span></p>}
-      {hard && canMax(e) && <button type="button" className="min-h-11 text-[14px] text-dim underline underline-offset-4" onClick={() => setAskMax(true)}>{own ? `Max: ${Math.round(max.w)} lb${isEach(e) ? " each" : ""}` : "Add your max"}</button>}
+      <div className="flex flex-wrap gap-x-5">
+        {!e.custom && <button type="button" className="flex min-h-11 items-center gap-1 text-[14px] text-lift" onClick={() => setDemo(true)}><Icon n="play" size={16} /><span className="underline underline-offset-4">How to do it</span></button>}
+        {hard && canMax(e) && <button type="button" className="min-h-11 text-[14px] text-dim underline underline-offset-4" onClick={() => setAskMax(true)}>{own ? `Max: ${Math.round(max.w)} lb${isEach(e) ? " each" : ""}` : "Add your max"}</button>}
+      </div>
+      {demo && <DemoSheet ex={e} onClose={() => setDemo(false)} />}
       {askMax && <MaxSheet ex={e} onClose={() => setAskMax(false)} />}
       {editing && (
         <div className="mt-3 space-y-2 rounded-lg bg-panel p-2.5">
@@ -160,6 +166,7 @@ function ExercisePicker({ s, item, onClose }: { s: Session; item?: LiftItem; onC
   const cur = item && P.exerciseOf(app, item.ex);
   const [pattern, setPattern] = useState<Pattern>(cur?.pattern ?? "squat");
   const [q, setQ] = useState("");
+  const [demo, setDemo] = useState<Exercise | null>(null);
   const [scope, setScope] = useState<"one" | "block">(s.slot !== undefined && item ? "block" : "one");
   const [block, setBlock] = useState<Block>(item?.block ?? "secondary");
   const p = app.core.profile;
@@ -187,8 +194,9 @@ function ExercisePicker({ s, item, onClose }: { s: Session; item?: LiftItem; onC
           {!item && <select className="field" aria-label="Part of the workout" value={block} onChange={(e) => setBlock(e.target.value as Block)}>{BLOCKS.map((b) => <option key={b} value={b}>{BLOCK_NAMES[b]}</option>)}</select>}
         </div>
         <ul className="space-y-1.5">
-          {list.map((e) => <li key={e.id}><button className={`min-h-13 w-full rounded-lg px-3 py-1.5 text-left ${e.id === item?.ex ? "bg-ink text-ground" : "bg-raised"}`} onClick={() => choose(e)}><span className="block text-[17px] font-medium">{e.name}</span><span className={`text-[14px] ${e.id === item?.ex ? "" : "text-dim"}`}>{note(e)}</span></button></li>)}
+          {list.map((e) => <li key={e.id} className="flex gap-1.5"><button className={`min-h-13 flex-1 rounded-lg px-3 py-1.5 text-left ${e.id === item?.ex ? "bg-ink text-ground" : "bg-raised"}`} onClick={() => choose(e)}><span className="block text-[17px] font-medium">{e.name}</span><span className={`text-[14px] ${e.id === item?.ex ? "" : "text-dim"}`}>{note(e)}</span></button>{!e.custom && <button type="button" className="icon-btn min-h-13 bg-raised text-lift" aria-label={`How to do ${e.name}`} onClick={() => setDemo(e)}><Icon n="play" size={18} /></button>}</li>)}
         </ul>
+        {demo && <DemoSheet ex={demo} onClose={() => setDemo(null)} />}
         {query && !all.some((e) => e.name.toLowerCase() === query) && <button className="btn w-full" onClick={create}><Icon n="plus" size={18} />Create "{q.trim()}" under {PATTERN_NAMES[pattern]}</button>}
       </div>
     </Sheet>
