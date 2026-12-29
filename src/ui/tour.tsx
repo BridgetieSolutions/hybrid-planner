@@ -16,7 +16,7 @@ export const STOPS: Stop[] = [
   { tab: "week", at: "week-row", title: "Life happens", text: "Tap the arrows to move or swap a workout. Meals update to match, and you'll be warned if hard days clash." },
   { tab: "plan", at: "plan", title: "Plan and Stats", text: "Plan shows your training block and why it's built that way. Stats explains what your logs add up to, after about two weeks." },
   { tab: "food", at: "foods", title: "Your foods", text: "Star what you actually eat and add your own. Settings has backups and optional food amounts." },
-  { tab: "cart", at: "grocery", title: "Grocery list", text: "It builds itself from the week's meals. Check things off as you shop." },
+  { tab: "cart", at: "grocery", title: "Grocery list", text: "It builds itself from the week's meals. It shows what to buy, by store section. Check off what you have, then copy the rest." },
 ];
 
 type Box = { top: number; left: number; width: number; height: number };

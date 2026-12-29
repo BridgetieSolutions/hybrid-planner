@@ -1,3 +1,4 @@
+import type { Aisles } from "./shopping";
 export type RunType = "long" | "speed" | "medium" | "easy";
 export type LiftType = "lower" | "upper" | "full" | "mobility";
 export type SessionType = RunType | LiftType;
@@ -152,6 +153,8 @@ export interface CoreData {
   /** Optional: record how much of each food was eaten. Off by default. */
   trackAmounts: boolean;
   portionSize: PortionSize;
+  /** Store sections: the order the user walks them, and items they moved. */
+  aisles: Aisles;
 }
 
 export interface WeekData {
@@ -159,7 +162,7 @@ export interface WeekData {
   sessions: Session[] | null;
   picks: Record<string, DayPicks>;
   taken: Record<string, string[]>; // date -> dose keys
-  grocery: string[]; // checked food ids
+  grocery: string[]; // checked shopping item keys
 }
 
 export interface AppState {

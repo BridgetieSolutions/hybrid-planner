@@ -42,6 +42,7 @@ Data stays on that phone, so export a backup from Foods > Settings.
 | `src/domain/portions.ts`, `nutrition.ts` | Suggested portions and the food table behind them. |
 | `src/domain/stats.ts` | Stats screen: every calculation, insight and threshold. |
 | `src/domain/moves.ts` | Exercise demos: the poses each figure moves through, and a one-line tip per exercise. Drawn by `src/ui/figure.tsx`. |
+| `src/domain/shopping.ts` | Grocery list: turns portions into what to buy, by store section. |
 | `src/domain/share.ts` | Packs a workout into a link and safely reads one back. |
 | `src/domain/loads.ts` | Weight suggestions from logged sets and one-rep maxes, including the rough shares used for similar lifts. |
 | `src/domain/engine.ts` | `computeDayNutrition(todaySessions, tomorrowSessions)` |

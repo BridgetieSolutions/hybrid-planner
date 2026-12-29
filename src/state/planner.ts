@@ -4,6 +4,7 @@ import { defaultCore, slug } from "../domain/defaults";
 import { computeDayNutrition } from "../domain/engine";
 import { findExercise } from "../domain/exercises";
 import { factsFor } from "../domain/nutrition";
+import { sectionOrder, shoppingList, type Eaten, type Section, type ShopItem } from "../domain/shopping";
 import { dayTargets, inUnit, suggestPortions } from "../domain/portions";
 import type { SharedWorkout } from "../domain/share";
 import { easyHr, mediumHr } from "../domain/body";
@@ -71,6 +72,25 @@ export function groceryFor(s: AppState, week: string): GroceryLine[] {
   const checked = new Set(s.weeks[week]?.grocery);
   return s.core.foods.filter((f) => counts.has(f.id)).map((food) => ({ food, count: counts.get(food.id)!, checked: checked.has(food.id) }));
 }
+
+/** What to buy for the week. Uses recorded amounts, then suggested portions, then a typical serving. */
+export function shoppingFor(s: AppState, week: string): (ShopItem & { checked: boolean })[] {
+  const foods = new Map(s.core.foods.map((f) => [f.id, f]));
+  const eaten: Eaten[] = weekDays(week).flatMap((d) => {
+    const picks = picksOn(s, d);
+    const sug = Object.keys(picks).length ? portionsFor(s, d)?.amounts : undefined;
+    return planFor(s, d).windows.flatMap((w) => w.slots).flatMap((slot) => (picks[slot.key] ?? []).flatMap((p) => { const food = foods.get(p.foodId); return food ? [{ food, recorded: p.amount, suggested: sug?.[slot.key]?.[p.foodId] }] : []; }));
+  });
+  const checked = new Set(s.weeks[week]?.grocery);
+  return shoppingList(eaten, s.core.aisles).map((i) => ({ ...i, checked: checked.has(i.key) }));
+}
+export function moveSection(s: AppState, idx: number, by: number): AppState {
+  const order = sectionOrder(s.core.aisles), to = idx + by;
+  if (to < 0 || to >= order.length) return s;
+  [order[idx], order[to]] = [order[to], order[idx]];
+  return patchCore(s, { aisles: { ...s.core.aisles, order } });
+}
+export const setSection = (s: AppState, key: string, section: Section) => patchCore(s, { aisles: { ...s.core.aisles, items: { ...s.core.aisles.items, [key]: section } } });
 
 /* ---------- writes ---------- */
 const patchWeek = (s: AppState, week: string, f: (w: WeekData) => Partial<WeekData>): AppState => {

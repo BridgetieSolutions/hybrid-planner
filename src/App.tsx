@@ -7,7 +7,7 @@ import * as P from "./state/planner";
 import { store, useStore } from "./state/store";
 import { claudeDownload, inClaude } from "./storage/claudeArtifact";
 import { CarbCurve, FactsSheet, FillBar, PortionPanel, WindowCard, fillCount } from "./ui/fuel";
-import { Brand, Check, Dot, Icon, Seg, Sheet, Star, macroColor, sessionColor } from "./ui/kit";
+import { Brand, Dot, Icon, Seg, Sheet, Star, macroColor, sessionColor } from "./ui/kit";
 import { AddSheet, EditSheet, Flag, MoveSheet, SessionCard, nameOf, targetLine } from "./ui/sessions";
 import { SuppCard } from "./ui/supps";
 import { PlanTab, programWeekLabel } from "./ui/plan";
@@ -17,6 +17,7 @@ import { InstallGuide, inPhoneBrowser, needsInstall } from "./ui/install";
 import { AcceptSheet, PasteSheet, SharedLanding, workoutFromClipboard } from "./ui/share";
 import { readShare, type SharedWorkout } from "./domain/share";
 import { WorkoutSheet } from "./ui/workout";
+import { Grocery } from "./ui/grocery";
 import { proteinRange } from "./domain/body";
 
 type Tab = "today" | "week" | "plan" | "food" | "cart";
@@ -73,7 +74,7 @@ export default function App() {
         {tab === "week" && <Week week={week} setWeek={setWeek} today={today} open={setModal} goDay={goDay} />}
         {tab === "plan" && <PlanTab today={today} setup={() => { setSetup(true); window.scrollTo(0, 0); }} openLift={(s) => setModal({ kind: "lift", s })} />}
         {tab === "food" && <FoodBank open={setModal} />}
-        {tab === "cart" && <Grocery week={week} setWeek={setWeek} today={today} />}
+        {tab === "cart" && <Grocery week={week} nav={<WeekNav week={week} setWeek={setWeek} today={today} title="Grocery" />} />}
       </main>
       <nav aria-label="Screens" className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-ground" style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         <div className="mx-auto flex max-w-xl">
@@ -288,36 +289,6 @@ function FoodBank({ open }: { open: Open }) {
       </ul>
       {facts && <FactsSheet food={facts} onClose={() => setFacts(null)} />}
       <p className="mt-2 text-[14px] text-dim">Starred foods show first and feed the Favorites fill.</p>
-    </div>
-  );
-}
-
-function Grocery({ week, setWeek, today }: { week: string; setWeek: (w: string) => void; today: string }) {
-  const { app } = useStore();
-  const lines = P.groceryFor(app, week);
-  const left = lines.filter((l) => !l.checked).length;
-  return (
-    <div className="mx-auto max-w-2xl">
-      <div data-tour="grocery"><WeekNav week={week} setWeek={setWeek} today={today} title="Grocery" /></div>
-      {!lines.length ? <p className="rounded-xl bg-panel p-4 text-dim">Pick foods in Today or fill the week, and the list builds itself.</p> : (
-        <>
-          <p className="mb-3 text-[15px] text-dim">{left ? `${left} of ${lines.length} left to get` : "All set"}. Counts are servings.</p>
-          {MACROS.map((m) => {
-            const ls = lines.filter((l) => l.food.macro === m);
-            return ls.length > 0 && (
-              <section key={m} className="mb-4">
-                <h2 className="mb-1.5 flex items-center gap-2 text-xl"><Dot c={macroColor(m)} />{MACRO_NAMES[m]}</h2>
-                <ul className="divide-y divide-line rounded-xl bg-panel">
-                  {ls.map(({ food, count, checked }) => (
-                    <li key={food.id} className="flex items-center pl-1.5"><Check square on={checked} label={food.name} onClick={() => store.set(P.toggleGrocery(app, week, food.id))} />
-                      <span className={`flex-1 pl-1 text-[17px] ${checked ? "text-dim line-through" : ""}`}>{food.name}</span><span className="pr-4 font-display text-xl font-medium text-dim">{count}</span></li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
-        </>
-      )}
     </div>
   );
 }
