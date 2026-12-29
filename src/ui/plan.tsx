@@ -77,7 +77,7 @@ function PlanView({ today, setup, openLift }: PlanProps) {
                   <span className="text-right font-display text-lg font-medium">{Math.round(x * 2) / 2}</span></li>); })}</ul>
             </section>
           )}
-          <section><div className="mb-2 flex items-center"><h2 className="flex-1 text-[26px]">Body</h2><button className="btn" onClick={() => setWeigh(true)}>Check in</button></div>
+          <section data-tour="body"><div className="mb-2 flex items-center"><h2 className="flex-1 text-[26px]">Body</h2><button className="btn" onClick={() => setWeigh(true)}>Check in</button></div>
             <div className="rounded-xl bg-panel p-4"><p><b className="font-display text-[28px] font-semibold">{p.weightLb} lb</b>{p.bodyFat !== undefined && <span className="text-dim"> at {p.bodyFat}% body fat, {leanMass(p.weightLb, p.bodyFat)} lb lean</span>}</p><p className="mt-1 text-[15px]">Protein: {lo}–{hi} g a day, 20 to 40 g at a time.</p>
               {body.length > 1 && <ul className="mt-3 space-y-0.5 text-[15px] text-dim">{[...body].reverse().slice(0, 6).map((e) => <li key={e.date} className="flex"><span className="w-20">{monthDay(e.date)}</span><span>{e.weightLb} lb{e.bodyFat !== undefined && `, ${e.bodyFat}%`}</span></li>)}</ul>}</div>
           </section>

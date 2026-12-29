@@ -17,11 +17,12 @@ import { InstallGuide, inPhoneBrowser, needsInstall } from "./ui/install";
 import { AcceptSheet, PasteSheet, SharedLanding, workoutFromClipboard } from "./ui/share";
 import { readShare, type SharedWorkout } from "./domain/share";
 import { WorkoutSheet } from "./ui/workout";
+import { GuideSheet, type Go } from "./ui/guide";
 import { Grocery } from "./ui/grocery";
 import { proteinRange } from "./domain/body";
 
 type Tab = "today" | "week" | "plan" | "food" | "cart";
-type Modal = { kind: "move" | "edit" | "lift"; s: Session } | { kind: "add"; date: string } | { kind: "data" } | { kind: "paste" } | null;
+type Modal = { kind: "move" | "edit" | "lift"; s: Session } | { kind: "add"; date: string } | { kind: "data" } | { kind: "paste" } | { kind: "guide" } | null;
 const TABS: [Tab, string][] = [["today", "Today"], ["week", "Week"], ["plan", "Plan"], ["food", "Foods"], ["cart", "Grocery"]];
 
 /** Rolls over when the app is reopened on a new day. */
@@ -62,8 +63,14 @@ export default function App() {
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
   const close = () => setModal(null);
   const goDay = (d: string) => { setDate(d); setTab("today"); };
+  /** From the guide: switch screens, then bring that part into view. */
+  const goTo = (g: Go) => {
+    close(); if (g.tab === "today") setDate(today); if (g.tab === "week" || g.tab === "cart") setWeek(weekOf(today)); setTab(g.tab);
+    setTimeout(() => { const el = g.at && document.querySelector(`[data-tour="${g.at}"]`); if (el) scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - 16)); }, 80);
+  };
+  const replay = () => { close(); store.set(P.patchCore(store.get().app, { tourDone: false })); };
   const touring = !app.core.tourDone;
-  const endTour = useCallback(() => { store.set(P.patchCore(store.get().app, { tourDone: true })); setTab("today"); window.scrollTo(0, 0); }, []);
+  const endTour = useCallback((to?: Tab) => { store.set(P.patchCore(store.get().app, { tourDone: true })); setTab(to ?? "today"); window.scrollTo(0, 0); }, []);
   if (landing && incoming) return <SharedLanding w={incoming} link={link.current} onInstall={() => { setLanding(false); setInstall(true); doneIncoming(); }} onHere={() => { setLanding(false); setInstall(false); }} />;
   if (install) return <InstallGuide onContinue={() => setInstall(false)} />;
   if (setup || !app.core.setupDone) return <><Setup onDone={() => { setSetup(false); setTab("plan"); window.scrollTo(0, 0); }} /><ToastBar /></>;
@@ -94,7 +101,8 @@ export default function App() {
       {modal?.kind === "lift" && <WorkoutSheet id={modal.s.id} date={modal.s.date} onClose={close} />}
       {modal?.kind === "edit" && <EditSheet s={modal.s} onClose={close} />}
       {modal?.kind === "add" && <AddSheet date={modal.date} onClose={close} />}
-      {modal?.kind === "data" && <DataSheet onClose={close} />}
+      {modal?.kind === "guide" && <GuideSheet onClose={close} go={goTo} tour={replay} />}
+      {modal?.kind === "data" && <DataSheet onClose={close} guide={() => setModal({ kind: "guide" })} />}
     </>
   );
 }
@@ -131,7 +139,7 @@ function Today({ date, today, setDate, open, setTab, take }: { take: (w: SharedW
     <>
       <header className="flex items-end gap-2 pb-3">
         <div className="flex-1"><h1 className="text-[38px]">{date === today ? "Today" : dayLong(date)}</h1><p className="text-[15px] text-dim">{date === today && `${dayLong(date)}, `}{monthDay(date)} · {programWeekLabel(app, weekOf(date)) || NOUN[dayType(sessions)]}</p></div>
-        {date !== today && <button className="btn" onClick={() => setDate(today)}>Today</button>}
+        {date !== today ? <button className="btn" onClick={() => setDate(today)}>Today</button> : <button className="btn" aria-label="How this app works" onClick={() => open({ kind: "guide" })}>Guide</button>}
       </header>
       <DayStrip date={date} today={today} setDate={setDate} />
       {date === today && <FirstWeek setTab={setTab} />}
@@ -248,8 +256,10 @@ function Week({ week, setWeek, today, open, goDay }: { week: string; setWeek: (w
         })}
       </ul>
       <section className="mt-6">
+        <div data-tour="week-fill">
         <div className="mb-2 flex items-baseline"><h2 className="flex-1 text-[26px]">Fill the week's food</h2><span className="text-[15px] text-dim">{filled} of {total}</span></div>
         <FillBar dates={days} noun="week" />
+        </div>
       </section>
       {app.core.program && week >= app.core.program.start
         ? <button className="btn mt-4 w-full" onClick={() => store.set(P.keepDays(app, week), "Saved. Later weeks use these days")}>Use these days for the rest of the plan</button>
@@ -293,7 +303,7 @@ function FoodBank({ open }: { open: Open }) {
   );
 }
 
-function DataSheet({ onClose }: { onClose: () => void }) {
+function DataSheet({ onClose, guide }: { onClose: () => void; guide: () => void }) {
   const { app, sync } = useStore();
   const [msg, setMsg] = useState("");
   const [pending, setPending] = useState<ReturnType<typeof P.parseBackup> | null>(null);
@@ -322,6 +332,7 @@ function DataSheet({ onClose }: { onClose: () => void }) {
       {app.core.trackAmounts && <div className="-mt-2 mb-5"><p className="mb-1.5 text-[15px]">Suggested portions</p>
         <Seg label="Suggested portions" value={app.core.portionSize} options={[["smaller", "Smaller"], ["standard", "Standard"], ["larger", "Larger"]]} onChange={(portionSize) => store.set(P.patchCore(app, { portionSize }))} />
         <p className="mt-2 text-[14px] text-dim">Standard aims to hold your weight steady, based on your size, age, body fat and that day's training. Estimates, not medical advice. If you're pregnant, have diabetes, kidney disease or a history of disordered eating, use a dietitian's plan instead.</p></div>}
+      <button className="btn mb-2 w-full" onClick={guide}>How this app works</button>
       <button className="btn mb-5 w-full" onClick={() => { onClose(); store.set(P.patchCore(app, { tourDone: false, checklistHidden: false })); }}>Replay the walkthrough</button>
       <h3 className="mb-1 text-xl">Backup</h3>
       <p className="mb-3 text-[15px] text-dim">{status}</p>

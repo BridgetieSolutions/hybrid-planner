@@ -5,27 +5,32 @@ import type { AppState } from "../domain/types";
 import { Icon } from "./kit";
 
 export type TourTab = "today" | "week" | "plan" | "food" | "cart";
-interface Stop { tab: TourTab; at: string; title: string; text: string }
+interface Stop { when: string; tab: TourTab; at: string; title: string; text: string }
 
-/** Points at the real screen. `at` matches a data-tour attribute; a missing target just centers the card. */
+/**
+ * Follows the order people use the app, not the order of the tabs: set up once, plan the week, do the day, check in.
+ * Each stop says what this is and what to do with it. `at` matches a data-tour attribute; a missing target centers the card.
+ */
 export const STOPS: Stop[] = [
-  { tab: "today", at: "session", title: "Your workout", text: "Today's session is always first. Open a lift to check off sets, or log a run's distance, pace and heart rate." },
-  { tab: "today", at: "fuel", title: "Food follows training", text: "The bars show where carbs matter most today. When tomorrow is hard, tonight's dinner goes up and tells you why." },
-  { tab: "today", at: "meal", title: "Pick your food", text: "Tap a slot to choose, then check it off once you've eaten. \"Use every day\" repeats a meal, and you can still change any single day." },
-  { tab: "today", at: "fill", title: "Fill a day in one tap", text: "Build default days, like Run day or Rest day. Or repeat last week, or fill from the foods you've starred." },
-  { tab: "week", at: "week-row", title: "Life happens", text: "Tap the arrows to move or swap a workout. Meals update to match, and you'll be warned if hard days clash." },
-  { tab: "plan", at: "plan", title: "Plan and Stats", text: "Plan shows your training block and why it's built that way. Stats explains what your logs add up to, after about two weeks." },
-  { tab: "food", at: "foods", title: "Your foods", text: "Star what you actually eat and add your own. Settings has backups and optional food amounts." },
-  { tab: "cart", at: "grocery", title: "Grocery list", text: "It builds itself from the week's meals. It shows what to buy, by store section. Check off what you have, then copy the rest." },
+  { when: "Once, to set up", tab: "food", at: "foods", title: "Tell it what you eat", text: "This is your food list. Star at least five you really eat, and add any that are missing. The meal shortcuts use your starred foods." },
+  { when: "Before each week", tab: "week", at: "week-row", title: "Fit training to your week", text: "Your plan is already laid out here. Check it against your calendar and tap the arrows to move what won't work. Meals adjust to match." },
+  { when: "Before each week", tab: "week", at: "week-fill", title: "Fill the food in one tap", text: "Use a default day, last week or your favorites to fill all seven days. Then change only the meals you want different." },
+  { when: "Before each week", tab: "cart", at: "grocery", title: "Shop from the list", text: "Those meals become a list of what to buy, by store section. Check off what you have at home, then send or copy the rest." },
+  { when: "Each day", tab: "today", at: "session", title: "Open Today and train", text: "This is your screen for the day. Do the workout from here and log it as you go. Logged lifts set next time's weights." },
+  { when: "Each day", tab: "today", at: "fuel", title: "Know when to eat more", text: "Taller bars mean more carbs. They follow today's workout, and dinner goes up when tomorrow is hard. Get the tall ones right first." },
+  { when: "Each day", tab: "today", at: "meal", title: "Check meals off", text: "Check each one off as you eat. Plans changed? Tap the food to switch it. Same breakfast daily? Tap \"Use every day\" once." },
+  { when: "Every two weeks", tab: "plan", at: "plan", title: "See if it's working", text: "Plan shows the block you're in and why. Check in with your weight here, then open Stats to see what your logs add up to." },
 ];
 
 type Box = { top: number; left: number; width: number; height: number };
 
-export function Tour({ setTab, onDone }: { setTab: (t: TourTab) => void; onDone: () => void }) {
+export function Tour({ setTab, onDone }: { setTab: (t: TourTab) => void; onDone: (to?: TourTab) => void }) {
   const [i, setI] = useState(-1); // -1 = welcome, STOPS.length = finish
   const [box, setBox] = useState<Box | null>(null);
   const main = useRef<HTMLButtonElement>(null);
   const stop = STOPS[i];
+  const { app } = useStore();
+  const starred = firstSteps(app)[0].done;
 
   useEffect(() => { if (stop) setTab(stop.tab); else if (i >= STOPS.length) setTab("today"); }, [i]);
   useLayoutEffect(() => {
@@ -69,14 +74,15 @@ export function Tour({ setTab, onDone }: { setTab: (t: TourTab) => void; onDone:
     <div className="fixed inset-0 z-30" style={{ background: box ? "transparent" : "#0a0c0dd9" }}>
       {box && <div className="absolute rounded-2xl outline-2 outline-ink" style={{ ...box, boxShadow: "0 0 0 200vmax #0a0c0dd9" }} />}
       <div data-tour-card role="dialog" aria-modal="true" aria-labelledby="tour-t" aria-describedby="tour-d" className="absolute inset-x-4 mx-auto max-w-md rounded-2xl bg-ink p-5 text-ground" style={place}>
-        <h2 id="tour-t" className="text-[27px]">{i < 0 ? "Quick look around?" : last ? "That's the tour" : stop!.title}</h2>
-        <p id="tour-d" className="mt-1.5 text-[16px]">{i < 0 ? "Eight stops, about a minute. You can replay it any time from Foods, then Settings." : last ? "Next is a short first-week checklist on the Today screen. It ticks itself off as you go." : stop!.text}</p>
+        {stop && <p className="text-[14px] font-semibold">{stop.when}</p>}
+        <h2 id="tour-t" className="text-[27px]">{i < 0 ? "How a week works" : last ? (starred ? "You're ready" : "Start with your foods") : stop!.title}</h2>
+        <p id="tour-d" className="mt-1.5 text-[16px]">{i < 0 ? "Your training decides your food, and your food builds your grocery list. See it in eight quick stops, in the order you'll use them." : last ? (starred ? "Open Today each morning and work down the page. For more tips, tap Guide at the top of Today." : "Star five foods now and the rest gets faster. A short checklist on Today walks you through what's next, and Guide has more tips.") : stop!.text}</p>
         <div className="mt-4 flex items-center gap-2">
-          {i < 0 ? <button type="button" className="min-h-11 pr-3 text-[15px] underline underline-offset-4" onClick={onDone}>Skip</button>
-            : !last ? <><button type="button" className="min-h-11 pr-2 text-[15px] underline underline-offset-4" onClick={onDone}>End</button><span className="text-[14px]" aria-live="polite">{i + 1} of {STOPS.length}</span></> : null}
+          {i < 0 ? <button type="button" className="min-h-11 pr-3 text-[15px] underline underline-offset-4" onClick={() => onDone()}>Skip</button>
+            : !last ? <><button type="button" className="min-h-11 pr-2 text-[15px] underline underline-offset-4" onClick={() => onDone()}>End</button><span className="text-[14px]" aria-live="polite">{i + 1} of {STOPS.length}</span></> : !starred ? <button type="button" className="min-h-11 pr-3 text-[15px] underline underline-offset-4" onClick={() => onDone()}>Go to Today</button> : null}
           <span className="flex-1" />
           {i > 0 && !last && <button type="button" className="min-h-11 rounded-lg px-3 text-[15px] font-medium" onClick={() => setI(i - 1)}>Back</button>}
-          <button ref={main} type="button" className="min-h-11 rounded-lg bg-ground px-5 text-[16px] font-semibold text-ink outline-offset-2 outline-ground" onClick={() => (last ? onDone() : setI(i + 1))}>{i < 0 ? "Show me" : last ? "Start using it" : "Next"}</button>
+          <button ref={main} type="button" className="min-h-11 rounded-lg bg-ground px-5 text-[16px] font-semibold text-ink outline-offset-2 outline-ground" onClick={() => (last ? onDone(starred ? "today" : "food") : setI(i + 1))}>{i < 0 ? "Show me" : last ? (starred ? "Open Today" : "Star my foods") : "Next"}</button>
         </div>
       </div>
     </div>

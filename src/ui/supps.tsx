@@ -22,7 +22,7 @@ export function SuppCard({ date }: { date: string }) {
   const mg = doses.reduce((n, d) => n + d.magnesiumMg, 0) + foodMg;
 
   return (
-    <section>
+    <section data-tour="supps">
       <div className="mb-2 flex items-center"><h2 className="flex-1 text-[26px]">Supplements</h2><button className="btn" onClick={() => setOpen(true)}>Edit stack</button></div>
       {!anyOn ? (
         <div className="rounded-xl bg-panel p-4">

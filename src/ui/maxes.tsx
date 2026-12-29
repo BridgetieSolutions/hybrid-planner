@@ -50,7 +50,7 @@ export function MaxList({ today }: { today: string }) {
   const shown = all ? rows : rows.slice(0, 5);
   const others = [...app.core.exercises, ...EXERCISES].filter((e) => canMax(e) && !ids.includes(e.id)).sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <section>
+    <section data-tour="maxes">
       <h2 className="text-[26px]">Your maxes</h2>
       <p className="mb-2 text-[14px] text-dim">These set your starting weights, then update as you log. Bench, squat and deadlift also give rough guesses for similar lifts.</p>
       <ul className="divide-y divide-line rounded-xl bg-panel">
