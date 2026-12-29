@@ -1,3 +1,4 @@
+import { DEFAULT_ASK } from "./send";
 import type { CoreData, Food, Macro, SessionTargets, SessionType, Supplement, TemplateEntry } from "./types";
 
 export const SESSION_NAMES: Record<SessionType, string> = {
@@ -85,5 +86,5 @@ export const defaultCore = (): CoreData => ({
   foods: structuredClone(DEFAULT_FOODS),
   combos: [],
   supplements: structuredClone(DEFAULT_SUPPLEMENTS),
-  profile: null, program: null, body: [], exercises: [], setupDone: false, tourDone: false, maxes: {}, checklistHidden: false, trackAmounts: false, portionSize: "standard", usual: {}, aisles: { order: [], items: {} },
+  profile: null, program: null, body: [], exercises: [], setupDone: false, tourDone: false, maxes: {}, checklistHidden: false, trackAmounts: false, portionSize: "standard", usual: {}, aisles: { order: [], items: {} }, sendTo: { app: null, ask: DEFAULT_ASK },
 });

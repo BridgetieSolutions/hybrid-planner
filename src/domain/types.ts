@@ -1,3 +1,4 @@
+import type { SendTo } from "./send";
 import type { Aisles } from "./shopping";
 export type RunType = "long" | "speed" | "medium" | "easy";
 export type LiftType = "lower" | "upper" | "full" | "mobility";
@@ -155,6 +156,8 @@ export interface CoreData {
   portionSize: PortionSize;
   /** Store sections: the order the user walks them, and items they moved. */
   aisles: Aisles;
+  /** Where the grocery list goes in one tap. */
+  sendTo: SendTo;
 }
 
 export interface WeekData {
