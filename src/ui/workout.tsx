@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { addDays, todayKey } from "../domain/dates";
+import { addDays, dayShort, todayKey } from "../domain/dates";
 import { BLOCKS, BLOCK_NAMES, EXERCISES, PATTERNS, PATTERN_NAMES, blockFor, customExercise } from "../domain/exercises";
 import { canMax, isEach, showSets, suggestLoad } from "../domain/loads";
 import { estLiftMinutes, options } from "../domain/program";
@@ -28,7 +28,7 @@ export function LiftSummary({ s }: { s: Session }) {
   const main = items.filter((i) => i.block !== "prep");
   return (
     <ul className="mt-2 space-y-1">
-      {(main.length ? main : items).map((i) => { const e = P.exerciseOf(app, i.ex); return <li key={i.id} className="flex gap-3 text-[15px]"><span className="flex-1">{e.name}</span><span className="shrink-0 text-dim">{i.sets} x {range(i)}{unitOf(e)}</span></li>; })}
+      {(main.length ? main : items).map((i) => { const e = P.exerciseOf(app, i.ex); return <li key={i.id} className="flex gap-3 text-[15px]"><span className="flex-1">{e.name}{i.from && <span className="text-dim"> · from {dayShort(i.from.date)}</span>}</span><span className="shrink-0 text-dim">{i.sets} x {range(i)}{unitOf(e)}</span></li>; })}
     </ul>
   );
 }
@@ -67,7 +67,8 @@ export function WorkoutSheet({ id, date, onClose }: { id: string; date: string; 
       ))}
       <button className="btn w-full" onClick={() => setPicker({})}><Icon n="plus" size={18} />Add exercise</button>
       {items.length > 0 && <button className="btn mt-2 w-full" onClick={() => void shareWorkout(s)}><Icon n="share" size={18} />Share this workout</button>}
-      {P.partlyDone(s) && <button className="btn mt-2 w-full" onClick={() => setCarry(true)}><Icon n="move" size={18} />Finish the rest another day</button>}
+      {P.refillPlan(app, s) && <button className="btn mt-2 w-full" onClick={() => { const st = store.get().app, full = P.refillPlan(st, s); if (full) store.set(P.updateSession(st, full), "Full workout is back. Your logged sets stayed"); }}>Put back the missing exercises</button>}
+      {P.partlyDone(s) && P.stillOpen(app, s).length > 0 && <button className="btn mt-2 w-full" onClick={() => setCarry(true)}><Icon n="move" size={18} />Finish the rest another day</button>}
       {carry && <CarrySheet src={s} start={addDays(todayKey() > s.date ? todayKey() : s.date, 1)} onClose={() => setCarry(false)} onDone={() => setCarry(false)} />}
       {s.type !== "mobility" && items.length > 0 && (
         <section className="mt-6">

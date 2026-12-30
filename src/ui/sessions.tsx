@@ -225,15 +225,17 @@ export function AddSheet({ date, onClose }: { date: string; onClose: () => void 
 function PickUpCard({ top, date, choose, onDone }: { top: P.PickUp; date: string; choose: () => void; onDone: () => void }) {
   const { app } = useStore();
   const { s } = top, partly = P.partlyDone(s), run = top.kind === "run", miles = P.milesLeft(s);
-  const items = run ? [] : top.unfinished ? P.unfinished(s) : (s.items ?? []).filter((i) => i.block !== "prep");
-  const into = run ? undefined : P.openLift(app, date), when = s.date === todayKey() ? "today" : s.date === addDays(todayKey(), -1) ? "yesterday" : dayShort(s.date);
+  const into = run ? undefined : P.openLift(app, date);
+  const items = run ? [] : (top.unfinished ? P.stillOpen(app, s) : (s.items ?? []).filter((i) => i.block !== "prep")).filter((i) => !into?.items?.some((t) => t.ex === i.ex));
+  const when = s.date === todayKey() ? "today" : s.date === addDays(todayKey(), -1) ? "yesterday" : dayShort(s.date);
   const status = !top.unfinished ? `Your last lift, ${when}` : run ? (s.log?.miles ? `${s.log.miles} of ${s.miles} mi done ${when}` : `Not logged ${when}`) : partly ? `Not finished ${when}` : `Nothing checked off ${when}`;
   const add = () => {
     const cur = store.get().app;
-    if (run) store.set(P.carryRun(cur, s, date), `${nameOf(s)}${miles ? `, ${miles} mi,` : ""} added to ${dayShort(date)}`);
-    else store.set(P.carryOver(cur, s, items.map((i) => i.id), date, partly, into?.id), `${items.length} ${items.length === 1 ? "exercise" : "exercises"} added to ${into ? `${nameOf(into)}, ` : ""}${dayShort(date)}`);
+    if (run) store.set(P.carryRun(cur, s, date), `${nameOf(s)}${miles ? `, ${miles} mi,` : ""} ${P.milesLeft(s) && s.log?.miles ? "added to" : "moved to"} ${dayShort(date)}`);
+    else store.set(P.carryOver(cur, s, items.map((i) => i.id), date, into?.id), `${items.length} ${items.length === 1 ? "exercise" : "exercises"} added to ${into ? `${nameOf(into)}, ` : ""}${dayShort(date)}`);
     onDone();
   };
+  if (!run && !items.length) return <p className="mb-5 text-[15px] text-dim">Everything from {nameOf(s)} is already in {into ? nameOf(into) : "this day"}.</p>;
   return (
     <section className="mb-5 rounded-xl border-2 border-ink/70 p-3.5" aria-label="Pick up where you left off">
       <h3 className="text-xl">{top.unfinished ? "Pick up where you left off" : "Do it again"}</h3>
@@ -242,7 +244,7 @@ function PickUpCard({ top, date, choose, onDone }: { top: P.PickUp; date: string
       {run ? miles > 0 && <p className="mt-2 text-[17px]">{miles} mi {s.log?.miles ? "left" : "planned"}</p>
         : <ul className="mt-2 space-y-1">{items.map((i) => { const n = P.setsLeft(i) || i.sets; return <li key={i.id} className="flex gap-3 text-[16px]"><span className="flex-1">{P.exerciseOf(app, i.ex).name}</span><span className="text-dim">{n} {n === 1 ? "set" : "sets"}</span></li>; })}</ul>}
       {into && <p className="mt-2 text-[14px] text-dim">Gets added to {nameOf(into)}, already on {dayShort(date)}.</p>}
-      <button className="btn-main mt-3 w-full" onClick={add}>{run ? `Add to ${dayShort(date)}` : `Add ${items.length === 1 ? "it" : `all ${items.length}`} to ${dayShort(date)}`}</button>
+      <button className="btn-main mt-3 w-full" onClick={add}>{run ? `${s.log?.miles ? "Add" : "Move"} to ${dayShort(date)}` : `Add ${items.length === 1 ? "it" : `all ${items.length}`} to ${dayShort(date)}`}</button>
       {!run && <button className="btn mt-2 w-full" onClick={choose}>Choose exercises</button>}
     </section>
   );

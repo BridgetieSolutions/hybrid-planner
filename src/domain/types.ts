@@ -36,6 +36,8 @@ export interface Session extends SessionTargets {
   /** Where this came from in the program: layout slot + block. */
   slot?: number;
   block?: number;
+  /** The rest of a run that was cut short: that session. Its miles were already planned there. */
+  from?: string;
 }
 
 export type Macro = "quick" | "complex" | "protein" | "greens" | "fat" | "electrolytes";
@@ -195,6 +197,8 @@ export interface LiftItem {
   left?: number; // reps left in the tank
   rest: number; // seconds
   log?: SetLog[];
+  /** Brought over from an unfinished workout: that session, exercise and day. The original is never changed. */
+  from?: { s: string; i: string; date: string };
 }
 
 /* ---------- profile + program ---------- */

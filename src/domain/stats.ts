@@ -147,7 +147,7 @@ export function computeStats(app: AppState, today: string, weeksBack: number): S
 
   for (let w = weekOf(from); w <= today; w = addDays(w, 7)) {
     const runs = Array.from({ length: 7 }, (_, i) => sessionsOn(app, addDays(w, i))).flat().filter(isRun);
-    st.weeks.push({ week: w, planned: r1(runs.reduce((n, s) => n + (s.miles ?? 0), 0)), done: r1(runs.reduce((n, s) => n + (s.log?.miles ?? (isDone(s) ? s.miles ?? 0 : 0)), 0)), current: w === weekOf(today) });
+    st.weeks.push({ week: w, planned: r1(runs.reduce((n, s) => n + (s.from ? 0 : s.miles ?? 0), 0)), done: r1(runs.reduce((n, s) => n + (s.log?.miles ?? (isDone(s) ? s.miles ?? 0 : 0)), 0)), current: w === weekOf(today) });
   }
   st.milesTotal = r1(st.milesTotal);
 

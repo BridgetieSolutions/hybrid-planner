@@ -46,6 +46,8 @@ export function AcceptSheet({ w, onClose, onAccepted }: { w: SharedWorkout; onCl
   const blocked = there.length >= 2 && !open.length;
   const limits = [...new Set(w.items.flatMap((i) => findExercise(i.ex, w.custom).stress).filter((l) => app.core.profile?.limits.includes(l)))];
   const old = there.find((x) => x.id === pick);
+  const full = P.refillShared(app, w);
+  const putBack = () => { store.set(P.updateSession(store.get().app, full!), `${w.title} is whole again. Your logged sets stayed`); onAccepted(full!.date); };
   const accept = () => {
     const next = P.acceptShared(app, w, date, pick ?? null);
     if (next === app) return;
@@ -54,8 +56,12 @@ export function AcceptSheet({ w, onClose, onAccepted }: { w: SharedWorkout; onCl
   };
   return (
     <Sheet title="Shared workout" onClose={onClose}>
+      {full && <section className="mb-4 rounded-xl border-2 border-ink/70 p-3.5"><h3 className="text-xl">You already have this on {dayShort(full.date)}, {monthDay(full.date)}</h3>
+        <p className="mt-1 text-[15px] text-dim">Some of it is missing there. This puts the full workout back and keeps every set you logged.</p>
+        <button className="btn-main mt-3 w-full" onClick={putBack}>Put the full workout back</button></section>}
+      {full && <h3 className="mb-2 text-xl">Or do it again on another day</h3>}
       <Preview w={w} />
-      {w.date < today && <p className="mt-2 text-[14px] text-dim">This was shared for a day that's passed, so pick a new one.</p>}
+      {!full && w.date < today && <p className="mt-2 text-[14px] text-dim">This was shared for a day that's passed, so pick a new one.</p>}
       <label className="mt-4 block text-[14px] text-dim">Do it on<select className="field mt-1 text-ink" value={date} onChange={(e) => { setDate(e.target.value); setChoice(undefined); }}>{days.map((d) => <option key={d} value={d}>{d === today ? "Today" : d === days[1] ? "Tomorrow" : dayLong(d)}, {monthDay(d)}</option>)}</select></label>
       {there.length > 0 && (
         <fieldset className="m-0 mt-4 border-0 p-0"><legend className="mb-1.5 text-[14px] text-dim">What about your own workout?</legend>

@@ -214,7 +214,7 @@ function Week({ week, setWeek, today, open, goDay }: { week: string; setWeek: (w
   const all = P.weekSessions(app, week);
   const firstBusy = days.find((d) => all.some((s) => s.date === d));
   const count = (f: (s: Session) => boolean) => new Set(all.filter(f).map((s) => s.date)).size;
-  const miles = all.reduce((n, s) => n + (isRun(s) ? s.miles ?? 0 : 0), 0);
+  const miles = all.reduce((n, s) => n + (isRun(s) && !s.from ? s.miles ?? 0 : 0), 0);
   const logged = all.reduce((n, s) => n + (s.log?.miles ?? 0), 0);
   const { filled, total } = fillCount(app, days);
   const r1 = (n: number) => Math.round(n * 10) / 10;

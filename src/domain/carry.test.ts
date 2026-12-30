@@ -19,29 +19,46 @@ describe("finishing a workout another day", () => {
     expect(P.unfinished(src).map((i) => i.id)).toEqual([b, ...others].map((i) => i.id));
     expect(P.partlyDone(src)).toBe(true); expect(P.partlyDone(lift)).toBe(false);
   });
-  it("moves only the sets left and never counts them twice", () => {
-    const next = P.carryOver(st, src, P.unfinished(src).map((i) => i.id), free, true);
+  it("copies only the sets left and never touches the original workout", () => {
+    const next = P.carryOver(st, src, P.unfinished(src).map((i) => i.id), free);
     const made = P.sessionsOn(next, free).find((x) => x.title?.endsWith(", the rest"))!;
     expect(made.items!.map((i) => [i.ex, i.sets])).toEqual([[b.ex, b.sets - 1], ...others.map((i) => [i.ex, i.sets])]);
-    expect(made.items!.every((i) => !i.log)).toBe(true);
-    const old = P.sessionsOn(next, lift.date).find((x) => x.id === lift.id)!;
-    expect(work(old).map((i) => [i.ex, i.sets, i.log?.length])).toEqual([[a.ex, a.sets, a.sets], [b.ex, 1, 1]]);
-    expect(total(next)).toBe(total(st));
+    expect(made.items!.every((i) => !i.log && i.from?.date === lift.date)).toBe(true);
+    expect(P.sessionsOn(next, lift.date).find((x) => x.id === lift.id)).toEqual(src);
+    expect(P.stillOpen(next, src)).toEqual([]); // not offered twice
+    expect(P.stillOpen(P.deleteSession(next, made), src)).toHaveLength(others.length + 1); // offered again if the copy is deleted
   });
-  it("can leave the original alone, repeat it whole, or join a lift already there", () => {
-    const again = P.carryOver(st, src, src.items!.map((i) => i.id), free, false);
-    expect(P.sessionsOn(again, lift.date).find((x) => x.id === lift.id)).toEqual(src);
+  it("never edits a started or past workout, whatever is asked for", () => {
+    for (const ids of [src.items!.map((i) => i.id), [b.id], work(src).map((i) => i.id)]) for (const mv of [true, false]) expect(P.sessionsOn(P.carryOver(st, src, ids, free, undefined, mv), lift.date).find((x) => x.id === lift.id)).toEqual(src);
+  });
+  it("can join a lift already there without losing any of it", () => {
     const other = P.weekSessions(st, W).find((x) => x.items?.length && x.id !== lift.id && x.date !== lift.date && x.type !== "mobility")!;
-    const joined = P.carryOver(st, src, [others[0].id], other.date, true, other.id);
-    const got = P.sessionsOn(joined, other.date);
+    const got = P.sessionsOn(P.carryOver(st, src, [others[0].id], other.date, other.id), other.date);
     expect(got.length).toBe(P.sessionsOn(st, other.date).length);
     const items = got.find((x) => x.id === other.id)!.items!;
-    expect(items.at(-1)!.ex).toBe(others[0].ex); expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
+    expect(items.slice(0, -1)).toEqual(other.items); expect(items.at(-1)!.ex).toBe(others[0].ex); expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
+  });
+  it("puts a cut-down shared workout back from its link, keeping logged sets", () => {
+    const w = { type: "full" as const, title: "Full Body A", date: T, time: "AM" as const, custom: [], items: [["back-squat", 3], ["barbell-bench-press", 3], ["chest-supported-row", 3], ["plank", 3]].map(([ex, sets]) => ({ ex: ex as string, sets: sets as number, block: ex === "plank" ? "core" as const : "main" as const, lo: 6, hi: 10, rest: 120 })) };
+    const cut: Session = { id: "x", date: T, type: "full", time: "PM", title: "Full Body A", shared: true, log: { done: true }, items: [{ ...w.items[0], id: "s0", sets: 3, log: [{ w: 185, r: 8, done: true }, { done: true }, { done: true }] }, { ...w.items[1], id: "s1", sets: 1, log: [{ w: 135, r: 8, done: true }] }] };
+    const have = { ...P.initialState(), weeks: { [W]: { ...P.addSession(P.initialState(), T, "easy").weeks[W], sessions: [cut] } } };
+    const full = P.refillShared(have, w)!;
+    expect(full.items!.map((i) => [i.ex, i.sets])).toEqual(w.items.map((i) => [i.ex, i.sets]));
+    expect(full.items![0]).toEqual(cut.items![0]); expect(full.items![1].log).toEqual(cut.items![1].log); expect(full.log).toEqual({ done: true });
+    expect(P.unfinished(full).map((i) => [i.ex, P.setsLeft(i)])).toEqual([["barbell-bench-press", 2], ["chest-supported-row", 3], ["plank", 3]]);
+    const fixed = P.updateSession(have, full);
+    expect(P.refillShared(fixed, w)).toBeNull();
+    expect(P.pickUp(fixed, "2026-12-30", "2026-12-30")).toMatchObject({ unfinished: true, s: { id: "x" } });
+  });
+  it("puts a cut-down plan lift back", () => {
+    const cut = { ...src, items: [src.items!.find((i) => i.id === a.id)!] }, st2 = P.updateSession(st, cut);
+    expect(P.refillPlan(st2, cut)!.items!.map((i) => [i.ex, i.sets])).toEqual(lift.items!.map((i) => [i.ex, i.sets]));
+    expect(P.refillPlan(st, src)).toBeNull(); expect(P.refillPlan(st, lift)).toBeNull();
   });
   it("does nothing on the same day, with nothing picked, or on a full day", () => {
-    expect(P.carryOver(st, src, [], free, true)).toBe(st); expect(P.carryOver(st, src, [a.id], src.date, true)).toBe(st);
+    expect(P.carryOver(st, src, [], free)).toBe(st); expect(P.carryOver(st, src, [a.id], src.date)).toBe(st);
     let full = st; while (P.sessionsOn(full, free).length < 2) full = P.addSession(full, free, "easy");
-    expect(P.carryOver(full, src, [b.id], free, true)).toBe(full);
+    expect(P.carryOver(full, src, [b.id], free)).toBe(full);
   });
   it("offers this week's lifts by name, before or after the day, even in week one", () => {
     const names = P.weekSessions(base, W).filter((x) => x.items?.length && x.type !== "mobility");
@@ -62,7 +79,8 @@ describe("finishing a workout another day", () => {
     expect(P.milesLeft(r)).toBe(2);
     const out = P.carryRun(half, r, day);
     expect(P.sessionsOn(out, day)).toMatchObject([{ type: "easy", miles: 2 }]); expect(P.sessionsOn(out, day)[0].log).toBeUndefined();
-    expect(P.sessionsOn(out, lift.date).find((x) => x.id === run.id)).toMatchObject({ miles: 3, log: { miles: 3 } });
+    expect(P.sessionsOn(out, lift.date).find((x) => x.id === run.id)).toMatchObject({ miles: 5, log: { miles: 3 } });
+    expect(P.pickUp(out, next(day), next(day))?.s.id).not.toBe(run.id);
     const missed = P.carryRun(ran, run, day);
     expect(P.sessionsOn(missed, lift.date).some((x) => x.id === run.id)).toBe(false); expect(P.sessionsOn(missed, day)).toHaveLength(1);
   });
@@ -78,13 +96,13 @@ describe("finishing a workout another day", () => {
     const gone = P.deleteSession(base, lift);
     const c = P.liftChoices(gone, free, T).find((x) => x.s.title === lift.title)!;
     expect(c.from).toBe("plan");
-    const next = P.carryOver(gone, c.s, c.s.items!.map((i) => i.id), lift.date, false);
+    const next = P.carryOver(gone, c.s, c.s.items!.map((i) => i.id), lift.date);
     expect(P.sessionsOn(next, lift.date).some((x) => x.title === lift.title)).toBe(true);
   });
   it("lists each older lift once and moves an untouched one whole", () => {
     const later = P.liftChoices(base, "2027-01-13", "2027-01-13"), titles = later.map((c) => c.s.title);
     expect(new Set(titles).size).toBe(titles.length);
-    const next = P.carryOver(base, lift, lift.items!.map((i) => i.id), free, true);
+    const next = P.carryOver(base, lift, lift.items!.map((i) => i.id), free, undefined, true);
     expect(P.sessionsOn(next, lift.date).some((x) => x.id === lift.id)).toBe(false);
     expect(P.sessionsOn(next, free).find((x) => x.title === lift.title)).toMatchObject({ slot: lift.slot, block: lift.block });
     expect(total(next)).toBe(total(base));

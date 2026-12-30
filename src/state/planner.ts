@@ -186,6 +186,12 @@ export const setsLeft = (i: LiftItem) => Math.max(0, i.sets - doneSets(i));
 /** Exercises not finished. Warm-ups don't count: few people check them off. */
 export const unfinished = (x: Session) => (x.items ?? []).filter((i) => i.block !== "prep" && setsLeft(i) > 0);
 export const partlyDone = (x: Session) => (x.items ?? []).some((i) => i.block !== "prep" && doneSets(i) > 0) && unfinished(x).length > 0;
+/** What's unfinished and not already brought over to another day. */
+export function stillOpen(s: AppState, x: Session): LiftItem[] {
+  const gone = new Set(Object.values(s.weeks).flatMap((w) => w.sessions ?? []).flatMap((y) => y.items ?? []).filter((i) => i.from?.s === x.id).map((i) => i.from!.i));
+  return unfinished(x).filter((i) => !gone.has(i.id));
+}
+const runCarried = (s: AppState, x: Session) => Object.values(s.weeks).some((w) => w.sessions?.some((y) => y.from === x.id));
 /** Weeks before the plan began show a sample schedule. Only count those workouts if they were really logged. */
 const real = (s: AppState, x: Session) => logged(x) || (!!s.core.program && x.date >= s.core.program.start);
 export interface LiftChoice { s: Session; from: "week" | "plan" | "earlier" }
@@ -222,47 +228,70 @@ export function pickUp(s: AppState, date: string, today: string): PickUp | null 
     .filter((x) => x.date >= from && x.date < date && x.date <= today && x.type !== "mobility" && real(s, x))
     .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
   const canLift = room || !!openLift(s, date);
-  const open = back.find((x) => (isRun(x) ? room && (milesLeft(x) > 0 || (!logged(x) && x.miles === undefined)) : canLift && (partlyDone(x) || (!x.log?.done && unfinished(x).length > 0))));
+  const open = back.find((x) => (isRun(x) ? room && !runCarried(s, x) && (milesLeft(x) > 0 || (!logged(x) && x.miles === undefined)) : canLift && (partlyDone(x) || !x.log?.done) && stillOpen(s, x).length > 0));
   if (open) return { s: open, kind: isRun(open) ? "run" : "lift", unfinished: true };
   const last = canLift && back.find((x) => !isRun(x) && x.items?.length);
   return last ? { s: last, kind: "lift", unfinished: false } : null;
 }
-/** Move a missed run, or just the miles that are left, to a day with room. */
+/** A run nobody started moves to the new day. A run cut short stays as it is, and the miles left become a second run. */
 export function carryRun(s: AppState, x: Session, date: string): AppState {
   if (!logged(x)) return moveSession(s, x, date);
   const there = sessionsOn(s, date), left = milesLeft(x);
   if (!left || there.length >= 2 || date === x.date) return s;
-  const { log, slot: _s, id: _i, ...rest } = x;
-  return setWeekSessions(updateSession(s, { ...x, miles: log!.miles }), weekOf(date), (all) => [...all, { ...rest, id: uid(), date, miles: left, time: freeTime(there, x.time) }]);
+  const { log: _l, slot: _s, id: _i, ...rest } = x;
+  return setWeekSessions(s, weekOf(date), (all) => [...all, { ...rest, id: uid(), date, miles: left, time: freeTime(there, x.time), from: x.id }]);
 }
 /** A lift on this day that more exercises can join. */
 export const openLift = (s: AppState, date: string) => sessionsOn(s, date).find((x) => !isRun(x) && x.type !== "mobility" && x.items && !x.log?.done);
 /**
- * Puts chosen exercises from `src` on another day: as their own workout, or added to a lift already there (`intoId`).
- * Half-finished exercises bring only the sets that are left. `take` removes those unfinished sets from `src`, so they aren't counted twice.
+ * Copies chosen exercises from `src` to another day: as their own workout, or added to a lift already there (`intoId`).
+ * Half-finished exercises bring only the sets that are left. `src` is a record of what was planned and done, so it is never edited.
+ * The one exception is `move`: a whole workout nobody has started can be taken off its old day.
  */
-export function carryOver(s: AppState, src: Session, ids: string[], date: string, take: boolean, intoId?: string): AppState {
+export function carryOver(s: AppState, src: Session, ids: string[], date: string, intoId?: string, move = false): AppState {
   const picked = (src.items ?? []).filter((i) => ids.includes(i.id));
   const there = sessionsOn(s, date), into = there.find((x) => x.id === intoId && x.items);
-  const onDay = there.some((x) => x.id === src.id);
-  if (!picked.length || onDay || (intoId ? !into : there.length >= 2)) return s;
-  const items: LiftItem[] = picked.map(({ log: _l, ...i }) => ({ ...i, id: uid(), sets: setsLeft({ ...i, log: _l }) || i.sets }));
-  let next = s;
-  if (take) {
-    const kept = (src.items ?? []).flatMap((i) => {
-      const n = doneSets(i);
-      if (!ids.includes(i.id) || n >= i.sets) return [i];
-      return n ? [{ ...i, sets: n, log: i.log!.filter((l) => l.done) }] : [];
-    });
-    next = kept.some((i) => i.block !== "prep") || src.log?.done ? updateSession(next, { ...src, items: kept }) : deleteSession(next, src);
-  }
-  if (into) { const cur = sessionsOn(next, date).find((x) => x.id === into.id)!; return updateSession(next, { ...cur, items: [...cur.items!, ...items] }); }
+  if (!picked.length || there.some((x) => x.id === src.id) || (intoId ? !into : there.length >= 2)) return s;
+  const items: LiftItem[] = picked.map((i) => { const { log: _l, from: _f, ...rest } = i; return { ...rest, id: uid(), sets: setsLeft(i) || i.sets, ...(setsLeft(i) ? { from: { s: src.id, i: i.id, date: src.date } } : {}) }; });
   const whole = (src.items ?? []).every((i) => i.block === "prep" || ids.includes(i.id)) && picked.every((i) => !doneSets(i) || !setsLeft(i));
-  // Moved in one piece: keep its place in the plan, so "How was it?" still counts.
-  const moved = whole && take && !sessionsOn(next, src.date).some((y) => y.id === src.id);
+  const moved = move && whole && !logged(src);
+  if (moved) for (const i of items) delete i.from;
+  const next = moved ? deleteSession(s, src) : s;
+  if (into) return updateSession(next, { ...into, items: [...into.items!, ...items] });
   const { title, notes, block } = src;
   const x: Session = { id: uid(), date, type: src.type, time: freeTime(there, src.time), title: title && !whole && !title.endsWith(", the rest") ? `${title}, the rest` : title, notes, block, ...(moved && src.slot !== undefined ? { slot: src.slot } : {}), items };
   return setWeekSessions(next, weekOf(date), (all) => [...all, x]);
+}
+
+/* ---------- putting a workout back together ---------- */
+type Plain = Omit<LiftItem, "id" | "log">;
+/** `x` with everything in `full` that it lacks: missing exercises and missing sets. Logged sets and extra exercises stay. Null if nothing is missing. */
+export function refill(x: Session, full: Plain[]): Session | null {
+  const rest = [...(x.items ?? [])];
+  let changed = false;
+  const items = full.map((f): LiftItem => {
+    const k = rest.findIndex((i) => i.ex === f.ex && i.block === f.block);
+    if (k < 0) { changed = true; return { ...f, id: uid() }; }
+    const [have] = rest.splice(k, 1);
+    if (have.sets >= f.sets) return have;
+    changed = true;
+    return { ...have, sets: f.sets };
+  });
+  return changed ? { ...x, items: [...items, ...rest] } : null;
+}
+/** A workout already accepted from this link that has since lost exercises or sets, refilled. */
+export function refillShared(s: AppState, w: SharedWorkout): Session | null {
+  if (!w.items.length) return null;
+  const same = weekSessions(s, weekOf(w.date)).filter((x) => x.title === w.title && x.type === w.type && x.shared);
+  const x = same.find((y) => y.date === w.date) ?? same[0];
+  return x ? refill(x, w.items) : null;
+}
+/** Dec 29 to 30, 2026: finishing a lift another day wrongly cut the original down. This finds those plan lifts so they can be refilled. */
+export function refillPlan(s: AppState, x: Session): Session | null {
+  if (x.slot === undefined || x.date < "2026-12-28" || x.date > "2026-12-30" || !logged(x)) return null;
+  const { [weekOf(x.date)]: _w, ...rest } = s.weeks;
+  const full = weekSessions({ ...s, weeks: rest }, weekOf(x.date)).find((y) => y.slot === x.slot && y.block === x.block && y.title === x.title);
+  return full?.items ? refill(x, full.items) : null;
 }
 
 /** Take a shared workout. Sets and reps are the sender's; heart rate and suggested weights are the taker's own. */
