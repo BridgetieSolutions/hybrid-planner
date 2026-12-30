@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { addDays, dayShort, monthDay, weekDays, weekOf } from "../domain/dates";
+import { addDays, dayShort, monthDay, todayKey, weekDays, weekOf } from "../domain/dates";
 import { SESSION_NAMES, SESSION_SHORT } from "../domain/defaults";
 import { conflictsFor, isRun } from "../domain/engine";
 import type { AppState, Session, SessionLog, SessionType, TimeSlot } from "../domain/types";
@@ -8,6 +8,7 @@ import { store, useStore } from "../state/store";
 import { Check, Icon, Seg, Sheet, sessionColor } from "./kit";
 import { nameOf } from "./names";
 import { shareWorkout } from "./share";
+import { CarrySheet } from "./carry";
 import { LiftSummary, WorkoutSheet, setsDone } from "./workout";
 import { starterItems } from "../domain/program";
 import type { LiftType } from "../domain/types";
@@ -183,14 +184,27 @@ export function EditSheet({ s, onClose }: { s: Session; onClose: () => void }) {
 }
 
 export function AddSheet({ date, onClose }: { date: string; onClose: () => void }) {
+  const { app } = useStore();
+  const [src, setSrc] = useState<Session | null>(null);
+  const recent = P.recentLifts(app, date, todayKey());
   return (
     <Sheet title={`Add to ${dayShort(date)}`} onClose={onClose}>
+      {recent.length > 0 && (
+        <section className="mb-5"><h3 className="mb-1 text-xl">Your recent workouts</h3>
+          <p className="mb-2 text-[14px] text-dim">Finish what you missed, or do one again.</p>
+          <ul className="space-y-1.5">{recent.map((s) => { const n = P.unfinished(s).length; return (
+            <li key={s.id}><button className="flex min-h-13 w-full items-center gap-3 rounded-lg bg-raised px-3 py-1.5 text-left" onClick={() => setSrc(s)}>
+              <span className="flex-1"><span className="block text-[17px] font-medium text-lift">{nameOf(s)}</span><span className="text-[14px] text-dim">{dayShort(s.date)}, {monthDay(s.date)}{P.partlyDone(s) ? ` · ${n} ${n === 1 ? "exercise" : "exercises"} not finished` : ""}</span></span><span className="text-dim"><Icon n="right" size={18} /></span></button></li>); })}</ul>
+        </section>
+      )}
+      <h3 className="mb-2 text-xl">Something new</h3>
       <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
         {TYPES.map((t) => (
           <li key={t}><button className="btn w-full justify-start" style={{ color: sessionColor(t) }}
             onClick={() => { store.set(P.addSession(store.get().app, date, t), `${SESSION_NAMES[t]} added to ${dayShort(date)}`); onClose(); }}>{SESSION_NAMES[t]}</button></li>
         ))}
       </ul>
+      {src && <CarrySheet src={src} start={date} onClose={() => setSrc(null)} onDone={onClose} />}
     </Sheet>
   );
 }

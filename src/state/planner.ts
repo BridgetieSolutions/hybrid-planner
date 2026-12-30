@@ -180,6 +180,44 @@ export const setMax = (s: AppState, exId: string, m: MaxEntry | null): AppState 
   return patchCore(s, { maxes: m ? { ...rest, [exId]: m } : rest });
 };
 
+/* ---------- carrying a lift to another day ---------- */
+const doneSets = (i: LiftItem) => (i.log ?? []).filter((l) => l.done).length;
+export const setsLeft = (i: LiftItem) => Math.max(0, i.sets - doneSets(i));
+/** Exercises not finished. Warm-ups don't count: few people check them off. */
+export const unfinished = (x: Session) => (x.items ?? []).filter((i) => i.block !== "prep" && setsLeft(i) > 0);
+export const partlyDone = (x: Session) => (x.items ?? []).some((i) => i.block !== "prep" && doneSets(i) > 0) && unfinished(x).length > 0;
+/** Lifts from the two weeks up to `today` that could be repeated or finished on `date`, newest first. */
+export function recentLifts(s: AppState, date: string, today: string): Session[] {
+  const from = addDays(today, -13);
+  return [addDays(today, -14), addDays(today, -7), today].flatMap((d) => weekSessions(s, weekOf(d)))
+    .filter((x) => !isRun(x) && x.type !== "mobility" && x.items?.length && x.date >= from && x.date <= today && x.date !== date)
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+/**
+ * Puts chosen exercises from `src` on another day: as their own workout, or added to a lift already there (`intoId`).
+ * Half-finished exercises bring only the sets that are left. `take` removes those unfinished sets from `src`, so they aren't counted twice.
+ */
+export function carryOver(s: AppState, src: Session, ids: string[], date: string, take: boolean, intoId?: string): AppState {
+  const picked = (src.items ?? []).filter((i) => ids.includes(i.id));
+  const there = sessionsOn(s, date), into = there.find((x) => x.id === intoId && x.items);
+  if (!picked.length || date === src.date || (intoId ? !into : there.length >= 2)) return s;
+  const items: LiftItem[] = picked.map(({ log: _l, ...i }) => ({ ...i, id: uid(), sets: setsLeft({ ...i, log: _l }) || i.sets }));
+  let next = s;
+  if (take) {
+    const kept = (src.items ?? []).flatMap((i) => {
+      const n = doneSets(i);
+      if (!ids.includes(i.id) || n >= i.sets) return [i];
+      return n ? [{ ...i, sets: n, log: i.log!.filter((l) => l.done) }] : [];
+    });
+    next = kept.some((i) => i.block !== "prep") || src.log?.done ? updateSession(next, { ...src, items: kept }) : deleteSession(next, src);
+  }
+  if (into) { const cur = sessionsOn(next, date).find((x) => x.id === into.id)!; return updateSession(next, { ...cur, items: [...cur.items!, ...items] }); }
+  const whole = (src.items ?? []).every((i) => i.block === "prep" || ids.includes(i.id)) && picked.every((i) => !doneSets(i) || !setsLeft(i));
+  const { title, notes, block } = src;
+  const x: Session = { id: uid(), date, type: src.type, time: freeTime(there, src.time), title: title && !whole ? `${title}, the rest` : title, notes, block, items };
+  return setWeekSessions(next, weekOf(date), (all) => [...all, x]);
+}
+
 /** Take a shared workout. Sets and reps are the sender's; heart rate and suggested weights are the taker's own. */
 export function acceptShared(s: AppState, w: SharedWorkout, date: string, replaceId: string | null): AppState {
   const there = sessionsOn(s, date), old = there.find((x) => x.id === replaceId);

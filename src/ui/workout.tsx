@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { addDays, todayKey } from "../domain/dates";
 import { BLOCKS, BLOCK_NAMES, EXERCISES, PATTERNS, PATTERN_NAMES, blockFor, customExercise } from "../domain/exercises";
 import { canMax, isEach, showSets, suggestLoad } from "../domain/loads";
 import { estLiftMinutes, options } from "../domain/program";
@@ -9,6 +10,7 @@ import { store, useStore } from "../state/store";
 import { shareWorkout } from "./share";
 import { MaxSheet } from "./maxes";
 import { DemoSheet } from "./figure";
+import { CarrySheet } from "./carry";
 import { Check, Icon, Seg, Sheet } from "./kit";
 
 const unitOf = (e: Exercise) => (e.unit === "reps" ? "" : ` ${e.unit}`);
@@ -36,6 +38,7 @@ export function WorkoutSheet({ id, date, onClose }: { id: string; date: string; 
   const s = P.sessionsOn(app, date).find((x) => x.id === id);
   const [picker, setPicker] = useState<{ item?: LiftItem } | null>(null);
   const [edit, setEdit] = useState<string | null>(null);
+  const [carry, setCarry] = useState(false);
   const [rest, setRest] = useState<{ end: number; total: number } | null>(null);
   if (!s) return null;
   const items = s.items ?? [];
@@ -64,6 +67,8 @@ export function WorkoutSheet({ id, date, onClose }: { id: string; date: string; 
       ))}
       <button className="btn w-full" onClick={() => setPicker({})}><Icon n="plus" size={18} />Add exercise</button>
       {items.length > 0 && <button className="btn mt-2 w-full" onClick={() => void shareWorkout(s)}><Icon n="share" size={18} />Share this workout</button>}
+      {P.partlyDone(s) && <button className="btn mt-2 w-full" onClick={() => setCarry(true)}><Icon n="move" size={18} />Finish the rest another day</button>}
+      {carry && <CarrySheet src={s} start={addDays(todayKey() > s.date ? todayKey() : s.date, 1)} onClose={() => setCarry(false)} onDone={() => setCarry(false)} />}
       {s.type !== "mobility" && items.length > 0 && (
         <section className="mt-6">
           <h3 className="text-xl">How was it?</h3>
