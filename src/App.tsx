@@ -6,7 +6,7 @@ import type { Food, Macro, Session } from "./domain/types";
 import * as P from "./state/planner";
 import { store, useStore } from "./state/store";
 import { claudeDownload, inClaude } from "./storage/claudeArtifact";
-import { CarbCurve, FactsSheet, FillBar, PortionPanel, WindowCard, fillCount } from "./ui/fuel";
+import { CarbCurve, FactsSheet, FillBar, SaveDay, PortionPanel, WindowCard, fillCount } from "./ui/fuel";
 import { Brand, Dot, Icon, Seg, Sheet, Star, macroColor, sessionColor } from "./ui/kit";
 import { AddSheet, EditSheet, Flag, MoveSheet, SessionCard, nameOf, targetLine } from "./ui/sessions";
 import { SuppCard } from "./ui/supps";
@@ -166,6 +166,7 @@ function Today({ date, today, setDate, open, setTab, take }: { take: (w: SharedW
             <PortionPanel date={date} />
             <div data-tour="fill" className="my-3"><FillBar dates={[date]} noun="day" saveFrom={date} /></div>
             <div className="space-y-2">{plan.windows.map((w, i) => <div key={w.id + date} data-tour={i === 0 ? "meal" : undefined}><WindowCard w={w} date={date} /></div>)}</div>
+            <SaveDay date={date} />
           </section>
           <SuppCard date={date} />
         </div>

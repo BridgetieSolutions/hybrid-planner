@@ -49,6 +49,7 @@ export const TOPICS: Topic[] = [
   ] },
   { title: "Food", go: { tab: "today", at: "fuel", label: "See today's fuel" }, tips: [
     "The bars show when carbs matter most that day. Get those meals right first.",
+    "Had a good day of eating? Tap **Save this day's food** under your meals, name it, and reuse it any time.",
     "Default days only fill empty spots, so change any single meal without losing the rest.",
     "Want portions? Turn on **Record food amounts** in Settings. Leave it off if you'd rather keep it simple.",
   ] },

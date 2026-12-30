@@ -240,6 +240,33 @@ export function FillBar({ dates, noun, saveFrom }: { dates: string[]; noun: stri
   );
 }
 
+/** Sits under the day's meals: keep what's picked here as a default day. */
+export function SaveDay({ date }: { date: string }) {
+  const { app } = useStore();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const n = Object.keys(P.dayFoods(app, date)).length;
+  if (!n) return null;
+  const same = app.core.combos.find((c) => c.name.toLowerCase() === name.trim().toLowerCase());
+  const save = (nm: string, id?: string) => { store.set(P.saveDay(store.get().app, date, nm, id), `${nm.trim()} ${id ? "updated" : "saved"}. Find it at the top of Fuel`); setOpen(false); setName(""); };
+  return (
+    <>
+      <button className="btn mt-2 w-full" onClick={() => setOpen(true)}>Save this day's food</button>
+      {open && (
+        <Sheet title="Save this day's food" onClose={() => setOpen(false)}>
+          <p className="mb-3 text-[15px] text-dim">Keeps the {n} {n === 1 ? "meal slot" : "meal slots"} you filled as a default day. Use it on any day or a whole week in one tap.</p>
+          <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) save(same?.name ?? name, same?.id); }}>
+            <label className="block text-[14px] text-dim">Name<input className="field mt-1 text-ink" placeholder="Run day, Rest day, Travel" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
+            <button className="btn-main mt-3 w-full" disabled={!name.trim()}>{same ? `Update ${same.name}` : "Save as new"}</button>
+          </form>
+          {app.core.combos.length > 0 && <section className="mt-5"><h3 className="mb-1 text-xl">Or update one you have</h3><p className="mb-2 text-[14px] text-dim">Changes the meals this day has and keeps its others.</p>
+            <ul className="space-y-1.5">{app.core.combos.map((c) => <li key={c.id}><button className="btn w-full" onClick={() => save(c.name, c.id)}>Update {c.name}</button></li>)}</ul></section>}
+        </Sheet>
+      )}
+    </>
+  );
+}
+
 const count = (c: Combo) => Object.values(c.foods).flat().length;
 
 export function DefaultDays({ dates, noun, saveFrom, onClose }: { dates: string[]; noun: string; saveFrom?: string; onClose: () => void }) {

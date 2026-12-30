@@ -437,6 +437,12 @@ export function dayFoods(s: AppState, date: string): Record<string, string[]> {
   const keys = new Set(planFor(s, date).windows.flatMap((w) => w.slots.map((x) => x.key)));
   return Object.fromEntries(Object.entries(day).filter(([k, v]) => keys.has(k) && v.length).map(([k, v]) => [k, v.map((p) => p.foodId)]));
 }
+/** Save this day's food as a default day. Updating one keeps its meals that this day doesn't have, like a pre-run snack on a rest day. */
+export function saveDay(s: AppState, date: string, name: string, id?: string): AppState {
+  const foods = dayFoods(s, date), old = s.core.combos.find((c) => c.id === id);
+  if (!Object.keys(foods).length || !name.trim()) return s;
+  return putCombo(s, { id: old?.id ?? uid(), name: name.trim(), foods: { ...old?.foods, ...foods } });
+}
 /** Create or update a default day. */
 export const putCombo = (s: AppState, c: Combo): AppState => {
   const foods = Object.fromEntries(Object.entries(c.foods).filter(([, v]) => v.length));

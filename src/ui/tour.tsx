@@ -18,7 +18,7 @@ export const STOPS: Stop[] = [
   { when: "Before each week", tab: "cart", at: "grocery", title: "Shop from the list", text: "Those meals become a list of what to buy, by store section. Check off what you have at home, then send or copy the rest." },
   { when: "Each day", tab: "today", at: "session", title: "Open Today and train", text: "Do the workout from here and log it as you go. Logged lifts set next time's weights. Run out of time? You can move what's left to another day." },
   { when: "Each day", tab: "today", at: "fuel", title: "Know when to eat more", text: "Taller bars mean more carbs. They follow today's workout, and dinner goes up when tomorrow is hard. Get the tall ones right first." },
-  { when: "Each day", tab: "today", at: "meal", title: "Check meals off", text: "Check each one off as you eat. Plans changed? Tap the food to switch it. Same breakfast daily? Tap \"Use every day\" once." },
+  { when: "Each day", tab: "today", at: "meal", title: "Check meals off", text: "Check each one off as you eat. Plans changed? Tap the food to switch it. Like the whole day? Save it below the meals to reuse." },
   { when: "Every two weeks", tab: "plan", at: "plan", title: "See if it's working", text: "Plan shows the block you're in and why. Check in with your weight here, then open Stats to see what your logs add up to." },
 ];
 
