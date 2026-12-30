@@ -186,6 +186,8 @@ export const setsLeft = (i: LiftItem) => Math.max(0, i.sets - doneSets(i));
 /** Exercises not finished. Warm-ups don't count: few people check them off. */
 export const unfinished = (x: Session) => (x.items ?? []).filter((i) => i.block !== "prep" && setsLeft(i) > 0);
 export const partlyDone = (x: Session) => (x.items ?? []).some((i) => i.block !== "prep" && doneSets(i) > 0) && unfinished(x).length > 0;
+/** Weeks before the plan began show a sample schedule. Only count those workouts if they were really logged. */
+const real = (s: AppState, x: Session) => logged(x) || (!!s.core.program && x.date >= s.core.program.start);
 export interface LiftChoice { s: Session; from: "week" | "plan" | "earlier" }
 /**
  * The user's own lifts, by the names they see on their calendar, to put on `date`:
@@ -201,8 +203,37 @@ export function liftChoices(s: AppState, date: string, today: string): LiftChoic
   const { [week]: _w, ...rest } = s.weeks;
   const plan = s.core.program ? weekSessions({ ...s, weeks: rest }, week).filter(isLift).sort(byDate).filter(fresh) : [];
   const older = [7, 14].map((n) => addDays(today, -n)).concat(today).map(weekOf).filter((w, k, all) => w !== week && all.indexOf(w) === k)
-    .flatMap((w) => weekSessions(s, w)).filter((x) => isLift(x) && x.date >= from && x.date <= today).sort((a, b) => byDate(b, a)).filter((x) => { const f = fresh(x); return f || partlyDone(x); });
+    .flatMap((w) => weekSessions(s, w)).filter((x) => isLift(x) && real(s, x) && x.date >= from && x.date <= today).sort((a, b) => byDate(b, a)).filter((x) => { const f = fresh(x); return f || partlyDone(x); });
   return [...now.filter((x) => x.date !== date).sort(byDate).map((x) => ({ s: x, from: "week" as const })), ...plan.map((x) => ({ s: x, from: "plan" as const })), ...older.map((x) => ({ s: x, from: "earlier" as const }))];
+}
+/** Miles still to run: all of them if nothing was logged. Small gaps don't count. */
+export const milesLeft = (x: Session) => {
+  if (!isRun(x)) return 0;
+  const did = x.log?.miles;
+  if (did === undefined) return x.log?.done ? 0 : x.miles ?? 0;
+  const left = Math.round(((x.miles ?? 0) - did) * 10) / 10;
+  return left >= 0.5 ? left : 0;
+};
+export interface PickUp { s: Session; kind: "lift" | "run"; unfinished: boolean }
+/** What to offer first on `date`: the latest unfinished lift or run from the week before it, or failing that the last lift done. */
+export function pickUp(s: AppState, date: string, today: string): PickUp | null {
+  const from = addDays(date, -7), room = sessionsOn(s, date).length < 2;
+  const back = [weekOf(from), weekOf(date)].filter((w, k, all) => all.indexOf(w) === k).flatMap((w) => weekSessions(s, w))
+    .filter((x) => x.date >= from && x.date < date && x.date <= today && x.type !== "mobility" && real(s, x))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
+  const canLift = room || !!openLift(s, date);
+  const open = back.find((x) => (isRun(x) ? room && (milesLeft(x) > 0 || (!logged(x) && x.miles === undefined)) : canLift && (partlyDone(x) || (!x.log?.done && unfinished(x).length > 0))));
+  if (open) return { s: open, kind: isRun(open) ? "run" : "lift", unfinished: true };
+  const last = canLift && back.find((x) => !isRun(x) && x.items?.length);
+  return last ? { s: last, kind: "lift", unfinished: false } : null;
+}
+/** Move a missed run, or just the miles that are left, to a day with room. */
+export function carryRun(s: AppState, x: Session, date: string): AppState {
+  if (!logged(x)) return moveSession(s, x, date);
+  const there = sessionsOn(s, date), left = milesLeft(x);
+  if (!left || there.length >= 2 || date === x.date) return s;
+  const { log, slot: _s, id: _i, ...rest } = x;
+  return setWeekSessions(updateSession(s, { ...x, miles: log!.miles }), weekOf(date), (all) => [...all, { ...rest, id: uid(), date, miles: left, time: freeTime(there, x.time) }]);
 }
 /** A lift on this day that more exercises can join. */
 export const openLift = (s: AppState, date: string) => sessionsOn(s, date).find((x) => !isRun(x) && x.type !== "mobility" && x.items && !x.log?.done);
@@ -230,7 +261,7 @@ export function carryOver(s: AppState, src: Session, ids: string[], date: string
   // Moved in one piece: keep its place in the plan, so "How was it?" still counts.
   const moved = whole && take && !sessionsOn(next, src.date).some((y) => y.id === src.id);
   const { title, notes, block } = src;
-  const x: Session = { id: uid(), date, type: src.type, time: freeTime(there, src.time), title: title && !whole ? `${title}, the rest` : title, notes, block, ...(moved && src.slot !== undefined ? { slot: src.slot } : {}), items };
+  const x: Session = { id: uid(), date, type: src.type, time: freeTime(there, src.time), title: title && !whole && !title.endsWith(", the rest") ? `${title}, the rest` : title, notes, block, ...(moved && src.slot !== undefined ? { slot: src.slot } : {}), items };
   return setWeekSessions(next, weekOf(date), (all) => [...all, x]);
 }
 

@@ -186,7 +186,8 @@ export function EditSheet({ s, onClose }: { s: Session; onClose: () => void }) {
 export function AddSheet({ date, onClose }: { date: string; onClose: () => void }) {
   const { app } = useStore();
   const [src, setSrc] = useState<P.LiftChoice | null>(null);
-  const mine = P.liftChoices(app, date, todayKey());
+  const top = P.pickUp(app, date, todayKey());
+  const mine = P.liftChoices(app, date, todayKey()).filter((c) => c.s.id !== top?.s.id);
   const full = P.sessionsOn(app, date).length >= 2;
   const about = ({ s, from }: P.LiftChoice) => {
     if (from === "plan") return "In your plan, but not on your calendar this week";
@@ -205,8 +206,9 @@ export function AddSheet({ date, onClose }: { date: string; onClose: () => void 
   );
   return (
     <Sheet title={`Add to ${dayShort(date)}`} onClose={onClose}>
+      {top && <PickUpCard top={top} date={date} choose={() => setSrc({ s: top.s, from: "week" })} onDone={onClose} />}
       {mine.length > 0 && (
-        <section><h3 className="mb-1 text-xl">Your workouts</h3>
+        <section><h3 className="mb-1 text-xl">{top ? "Your other workouts" : "Your workouts"}</h3>
           <p className="mb-2 text-[14px] text-dim">Use a whole workout or just the exercises you pick.</p>
           <ul className="space-y-1.5">{mine.map((c) => (
             <li key={c.from + c.s.id}><button className="flex min-h-13 w-full items-center gap-3 rounded-lg bg-raised px-3 py-1.5 text-left" onClick={() => setSrc(c)}>
@@ -216,5 +218,32 @@ export function AddSheet({ date, onClose }: { date: string; onClose: () => void 
       {full ? <p className="mt-4 text-[14px] text-dim">This day already has two workouts, so exercises you pick get added to the lift that's there.</p> : <>{group("A run", TYPES.filter((t) => isRun({ type: t })))}{group("A ready-made workout, outside your plan", TYPES.filter((t) => !isRun({ type: t })))}</>}
       {src && <CarrySheet src={src.s} start={date} offPlan={src.from === "plan"} onClose={() => setSrc(null)} onDone={onClose} />}
     </Sheet>
+  );
+}
+
+/** First thing in Add session: what was left undone, ready to add in one tap. */
+function PickUpCard({ top, date, choose, onDone }: { top: P.PickUp; date: string; choose: () => void; onDone: () => void }) {
+  const { app } = useStore();
+  const { s } = top, partly = P.partlyDone(s), run = top.kind === "run", miles = P.milesLeft(s);
+  const items = run ? [] : top.unfinished ? P.unfinished(s) : (s.items ?? []).filter((i) => i.block !== "prep");
+  const into = run ? undefined : P.openLift(app, date), when = s.date === todayKey() ? "today" : s.date === addDays(todayKey(), -1) ? "yesterday" : dayShort(s.date);
+  const status = !top.unfinished ? `Your last lift, ${when}` : run ? (s.log?.miles ? `${s.log.miles} of ${s.miles} mi done ${when}` : `Not logged ${when}`) : partly ? `Not finished ${when}` : `Nothing checked off ${when}`;
+  const add = () => {
+    const cur = store.get().app;
+    if (run) store.set(P.carryRun(cur, s, date), `${nameOf(s)}${miles ? `, ${miles} mi,` : ""} added to ${dayShort(date)}`);
+    else store.set(P.carryOver(cur, s, items.map((i) => i.id), date, partly, into?.id), `${items.length} ${items.length === 1 ? "exercise" : "exercises"} added to ${into ? `${nameOf(into)}, ` : ""}${dayShort(date)}`);
+    onDone();
+  };
+  return (
+    <section className="mb-5 rounded-xl border-2 border-ink/70 p-3.5" aria-label="Pick up where you left off">
+      <h3 className="text-xl">{top.unfinished ? "Pick up where you left off" : "Do it again"}</h3>
+      <p className="mt-1.5 font-display text-[24px] leading-tight font-semibold" style={{ color: sessionColor(s.type) }}>{nameOf(s)}</p>
+      <p className="text-[14px] text-dim">{status}</p>
+      {run ? miles > 0 && <p className="mt-2 text-[17px]">{miles} mi {s.log?.miles ? "left" : "planned"}</p>
+        : <ul className="mt-2 space-y-1">{items.map((i) => { const n = P.setsLeft(i) || i.sets; return <li key={i.id} className="flex gap-3 text-[16px]"><span className="flex-1">{P.exerciseOf(app, i.ex).name}</span><span className="text-dim">{n} {n === 1 ? "set" : "sets"}</span></li>; })}</ul>}
+      {into && <p className="mt-2 text-[14px] text-dim">Gets added to {nameOf(into)}, already on {dayShort(date)}.</p>}
+      <button className="btn-main mt-3 w-full" onClick={add}>{run ? `Add to ${dayShort(date)}` : `Add ${items.length === 1 ? "it" : `all ${items.length}`} to ${dayShort(date)}`}</button>
+      {!run && <button className="btn mt-2 w-full" onClick={choose}>Choose exercises</button>}
+    </section>
   );
 }

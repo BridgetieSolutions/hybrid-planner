@@ -49,6 +49,31 @@ describe("finishing a workout another day", () => {
     expect(got.map((c) => c.s.title).sort()).toEqual(names.filter((x) => x.date !== T).map((x) => x.title).sort());
     expect(got.every((c) => c.from === "week")).toBe(true);
   });
+  it("offers the last unfinished lift or run first", () => {
+    const next = (d: string, n = 1) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+    const day = next(lift.date);
+    let one = P.sessionsOn(st, lift.date).filter((x) => x.id !== lift.id).reduce(P.deleteSession, st);
+    for (const x of P.sessionsOn(one, day)) one = P.deleteSession(one, x);
+    expect(P.pickUp(one, day, day)).toMatchObject({ kind: "lift", unfinished: true, s: { id: lift.id } });
+    const done = P.updateSession(one, { ...P.sessionsOn(one, lift.date)[0], items: [{ ...a, log: Array.from({ length: a.sets }, () => ({ done: true })) }], log: { done: true } });
+    if (lift.date === W) expect(P.pickUp(done, day, day)).toMatchObject({ unfinished: false, s: { id: lift.id } });
+    const ran = P.addSession(one, lift.date, "easy"), run = P.sessionsOn(ran, lift.date).find((x) => x.type === "easy")!;
+    const half = P.updateSession(ran, { ...run, time: "PM", miles: 5, log: { miles: 3, done: true } }), r = P.sessionsOn(half, lift.date).find((x) => x.id === run.id)!;
+    expect(P.milesLeft(r)).toBe(2);
+    const out = P.carryRun(half, r, day);
+    expect(P.sessionsOn(out, day)).toMatchObject([{ type: "easy", miles: 2 }]); expect(P.sessionsOn(out, day)[0].log).toBeUndefined();
+    expect(P.sessionsOn(out, lift.date).find((x) => x.id === run.id)).toMatchObject({ miles: 3, log: { miles: 3 } });
+    const missed = P.carryRun(ran, run, day);
+    expect(P.sessionsOn(missed, lift.date).some((x) => x.id === run.id)).toBe(false); expect(P.sessionsOn(missed, day)).toHaveLength(1);
+  });
+  it("ignores the sample schedule from before the plan started", () => {
+    expect(P.pickUp(base, W, W)).toBeNull();
+    expect(P.liftChoices(base, W, W).some((c) => c.from === "earlier")).toBe(false);
+  });
+  it("never offers the future, the same day, or a run with nowhere to go", () => {
+    expect(P.pickUp(base, "2027-01-03", W)?.s.date ?? W).toBe(W);
+    for (const d of ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"]) { const u = P.pickUp(base, d, "2027-01-01"); if (u) { expect(u.s.date < d).toBe(true); if (P.sessionsOn(base, d).length >= 2) expect(u.kind).toBe("lift"); } }
+  });
   it("brings back a plan lift that was replaced or deleted", () => {
     const gone = P.deleteSession(base, lift);
     const c = P.liftChoices(gone, free, T).find((x) => x.s.title === lift.title)!;
