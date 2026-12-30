@@ -59,7 +59,8 @@ export const TOPICS: Topic[] = [
     "Amounts are for one person, so buy more if you cook for others.",
   ] },
   { title: "When life gets in the way", go: { tab: "week", at: "week-row", label: "Move a workout" }, tips: [
-    "Ran out of time mid-lift? Tap **Finish the rest another day** in the workout.",
+    "Ran out of time mid-lift? Open it and tap **Finish the rest another day**. Only the sets you have left move over.",
+    "Want to repeat a lift? On the day you want it, tap **Add session** and look under **Your recent workouts**.",
     "Move it, don't skip it. Tap **Move** on a workout and your meals update to match.",
     "If the week is packed, keep the long run and your main lifts. Drop the small stuff.",
     "Don't cram two missed days into one.",
