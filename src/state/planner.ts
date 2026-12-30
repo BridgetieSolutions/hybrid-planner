@@ -286,6 +286,29 @@ export function refillShared(s: AppState, w: SharedWorkout): Session | null {
   const x = same.find((y) => y.date === w.date) ?? same[0];
   return x ? refill(x, w.items) : null;
 }
+/** The one shared workout known to have been cut down by the Dec 29, 2026 bug. Safe to delete after Jan 3, 2027. */
+const CUT: { title: string; date: string; until: string; items: Plain[] } = {
+  title: "Full Body A", date: "2026-12-29", until: "2027-01-03",
+  items: [
+    { ex: "back-squat", block: "main", sets: 3, lo: 6, hi: 10, rest: 150 }, { ex: "barbell-bench-press", block: "secondary", sets: 3, lo: 8, hi: 12, rest: 120 }, { ex: "chest-supported-row", block: "secondary", sets: 3, lo: 8, hi: 12, rest: 120 },
+    { ex: "staggered-stance-romanian-deadlift", block: "accessory", sets: 2, lo: 10, hi: 20, rest: 60 }, { ex: "cable-lateral-raise", block: "accessory", sets: 2, lo: 10, hi: 20, rest: 60 }, { ex: "plank", block: "core", sets: 3, lo: 30, hi: 45, rest: 60 },
+  ],
+};
+/** Puts back what the bug removed. Only adds, only to a logged copy of that workout whose exercises all belong to it. */
+export function repairCut(s: AppState, today: string): AppState {
+  if (today > CUT.until) return s;
+  const week = weekOf(CUT.date), ids = new Set(CUT.items.map((i) => i.ex));
+  const x = s.weeks[week]?.sessions?.find((y) => y.date === CUT.date && y.title === CUT.title && y.shared && logged(y));
+  const work = (x?.items ?? []).filter((i) => i.block !== "prep");
+  if (!x || !work.length || !work.every((i) => ids.has(i.ex))) return s;
+  // Match by exercise alone, so a different block label can't cause a duplicate.
+  const add = CUT.items.filter((f) => !work.some((i) => i.ex === f.ex)), short = (i: LiftItem) => CUT.items.find((f) => f.ex === i.ex && i.sets < f.sets);
+  if (!add.length && !work.some(short)) return s;
+  const made = add.map((f) => ({ ...f, ...(work[0].left !== undefined ? { left: work[0].left } : {}), id: uid() }));
+  const items = [...(x.items ?? []).map((i) => (i.block !== "prep" && short(i) ? { ...i, sets: short(i)!.sets } : i)), ...made];
+  // Leftovers already sitting in their own workout count as brought over, so they aren't offered again.
+  return setWeekSessions(s, week, (all) => all.map((y) => (y.id === x.id ? { ...x, items } : y.title === `${CUT.title}, the rest` && y.date > CUT.date ? { ...y, items: y.items?.map((i) => { const o = items.find((k) => k.ex === i.ex); return o && !i.from ? { ...i, from: { s: x.id, i: o.id, date: x.date } } : i; }) } : y)));
+}
 /** Dec 29 to 30, 2026: finishing a lift another day wrongly cut the original down. This finds those plan lifts so they can be refilled. */
 export function refillPlan(s: AppState, x: Session): Session | null {
   if (x.slot === undefined || x.date < "2026-12-28" || x.date > "2026-12-30" || !logged(x)) return null;

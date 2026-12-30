@@ -50,6 +50,23 @@ describe("finishing a workout another day", () => {
     expect(P.refillShared(fixed, w)).toBeNull();
     expect(P.pickUp(fixed, "2026-12-30", "2026-12-30")).toMatchObject({ unfinished: true, s: { id: "x" } });
   });
+  it("repairs the workout cut down on Dec 29 by itself, once, and touches nothing else", () => {
+    const done = (n: number) => Array.from({ length: n }, () => ({ w: 135, r: 8, done: true }));
+    const it3 = [["back-squat", "main"], ["barbell-bench-press", "secondary"], ["chest-supported-row", "secondary"]].map(([ex, block], k) => ({ id: `s${k}`, ex, block: block as "main", sets: 3, lo: 6, hi: 10, rest: 120, left: 3, log: done(3) }));
+    const cut: Session = { id: "x", date: T, type: "full", time: "PM", title: "Full Body A", shared: true, items: it3 };
+    const mk = (x: Session, more: Session[] = []) => ({ ...P.initialState(), weeks: { [W]: { ...P.addSession(P.initialState(), T, "easy").weeks[W], sessions: [x, ...more] } } });
+    const fixed = P.repairCut(mk(cut), "2026-12-30"), x = P.sessionsOn(fixed, T)[0];
+    expect(x.items!.slice(0, 3)).toEqual(it3);
+    expect(x.items!.slice(3).map((i) => [i.ex, i.sets, i.lo, i.hi])).toEqual([["staggered-stance-romanian-deadlift", 2, 10, 20], ["cable-lateral-raise", 2, 10, 20], ["plank", 3, 30, 45]]);
+    expect(P.repairCut(fixed, "2026-12-30")).toBe(fixed);
+    const u = P.pickUp(fixed, "2026-12-30", "2026-12-30")!;
+    expect(u.unfinished).toBe(true); expect(P.stillOpen(fixed, u.s).map((i) => i.ex)).toEqual(["staggered-stance-romanian-deadlift", "cable-lateral-raise", "plank"]);
+    for (const other of [{ ...cut, title: "Full Body B" }, { ...cut, shared: undefined }, { ...cut, date: "2026-12-30" }, { ...cut, items: it3.map((i) => ({ ...i, log: undefined })) }, { ...cut, items: [...it3, { ...it3[0], id: "z", ex: "leg-press" }] }]) { const s = mk(other as Session); expect(P.repairCut(s, "2026-12-30")).toBe(s); }
+    const late = mk(cut); expect(P.repairCut(late, "2027-01-04")).toBe(late);
+    const kept: Session = { id: "r", date: "2026-12-30", type: "full", time: "AM", title: "Full Body A, the rest", items: [{ ...it3[0], id: "q", ex: "plank", block: "core" as "main", log: undefined }] };
+    const both = P.repairCut(mk(cut, [kept]), "2026-12-30");
+    expect(P.stillOpen(both, P.sessionsOn(both, T)[0]).map((i) => i.ex)).toEqual(["staggered-stance-romanian-deadlift", "cable-lateral-raise"]);
+  });
   it("puts a cut-down plan lift back", () => {
     const cut = { ...src, items: [src.items!.find((i) => i.id === a.id)!] }, st2 = P.updateSession(st, cut);
     expect(P.refillPlan(st2, cut)!.items!.map((i) => [i.ex, i.sets])).toEqual(lift.items!.map((i) => [i.ex, i.sets]));

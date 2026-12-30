@@ -4,7 +4,8 @@ import { defaultCore } from "../domain/defaults";
 import { connectClaude } from "../storage/claudeArtifact";
 import { localStore, type LocalRecord } from "../storage/local";
 import type { RemoteAdapter } from "../storage/types";
-import { emptyWeek, initialState, uid } from "./planner";
+import { todayKey } from "../domain/dates";
+import { emptyWeek, initialState, repairCut, uid } from "./planner";
 
 export type SyncStatus = "local" | "connecting" | "synced" | "saving" | "error";
 export interface Toast { id: string; text: string; undo?: AppState }
@@ -30,6 +31,8 @@ class Store {
     let app = initialState();
     for (const [k, r] of Object.entries(this.recs)) app = this.adopt(app, k, r.value);
     this.snap = { app, toast: null, sync: "local" };
+    const fixed = repairCut(app, todayKey());
+    if (fixed !== app) this.set(fixed, "Tuesday's Full Body A is complete again");
     void this.connect();
   }
 

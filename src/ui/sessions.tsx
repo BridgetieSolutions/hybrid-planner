@@ -228,7 +228,7 @@ function PickUpCard({ top, date, choose, onDone }: { top: P.PickUp; date: string
   const into = run ? undefined : P.openLift(app, date);
   const items = run ? [] : (top.unfinished ? P.stillOpen(app, s) : (s.items ?? []).filter((i) => i.block !== "prep")).filter((i) => !into?.items?.some((t) => t.ex === i.ex));
   const when = s.date === todayKey() ? "today" : s.date === addDays(todayKey(), -1) ? "yesterday" : dayShort(s.date);
-  const status = !top.unfinished ? `Your last lift, ${when}` : run ? (s.log?.miles ? `${s.log.miles} of ${s.miles} mi done ${when}` : `Not logged ${when}`) : partly ? `Not finished ${when}` : `Nothing checked off ${when}`;
+  const status = !top.unfinished ? `Your last lift, ${when}. Nothing left unfinished` : run ? (s.log?.miles ? `${s.log.miles} of ${s.miles} mi done ${when}` : `Not logged ${when}`) : partly ? `Not finished ${when}` : `Nothing checked off ${when}`;
   const add = () => {
     const cur = store.get().app;
     if (run) store.set(P.carryRun(cur, s, date), `${nameOf(s)}${miles ? `, ${miles} mi,` : ""} ${P.milesLeft(s) && s.log?.miles ? "added to" : "moved to"} ${dayShort(date)}`);
