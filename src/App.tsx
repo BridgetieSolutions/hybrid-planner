@@ -148,6 +148,7 @@ function Today({ date, today, setDate, open, setTab, take }: { take: (w: SharedW
           {sessions.map((s, i) => <div key={s.id} data-tour={i === 0 ? "session" : undefined}><SessionCard s={s} onEdit={() => open({ kind: "edit", s })} onMove={() => open({ kind: "move", s })} /></div>)}
           {!sessions.length && <p data-tour="session" className="rounded-xl bg-panel p-4 text-dim">No sessions.</p>}
           {sessions.length < 2 && <button className="btn w-full bg-transparent text-dim" onClick={() => open({ kind: "add", date })}><Icon n="plus" size={18} />Add session</button>}
+          {sessions.length >= 2 && P.openLift(app, date) && <button className="btn w-full bg-transparent text-dim" onClick={() => open({ kind: "add", date })}><Icon n="plus" size={18} />Add exercises from another workout</button>}
           <button className="btn w-full bg-transparent text-dim" onClick={async () => { const w = await workoutFromClipboard(); if (w) take(w); else open({ kind: "paste" }); }}><Icon n="share" size={18} />Accept a shared workout</button>
           <button onClick={() => setDate(addDays(date, 1))} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-line px-4 py-2 text-left">
             <span className="flex-1"><span className="block text-[14px] text-dim">{date === today ? "Tomorrow" : `Next day, ${dayShort(addDays(date, 1))}`}</span>

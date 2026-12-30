@@ -185,26 +185,36 @@ export function EditSheet({ s, onClose }: { s: Session; onClose: () => void }) {
 
 export function AddSheet({ date, onClose }: { date: string; onClose: () => void }) {
   const { app } = useStore();
-  const [src, setSrc] = useState<Session | null>(null);
-  const recent = P.recentLifts(app, date, todayKey());
-  return (
-    <Sheet title={`Add to ${dayShort(date)}`} onClose={onClose}>
-      {recent.length > 0 && (
-        <section className="mb-5"><h3 className="mb-1 text-xl">Your recent workouts</h3>
-          <p className="mb-2 text-[14px] text-dim">Finish what you missed, or do one again.</p>
-          <ul className="space-y-1.5">{recent.map((s) => { const n = P.unfinished(s).length; return (
-            <li key={s.id}><button className="flex min-h-13 w-full items-center gap-3 rounded-lg bg-raised px-3 py-1.5 text-left" onClick={() => setSrc(s)}>
-              <span className="flex-1"><span className="block text-[17px] font-medium text-lift">{nameOf(s)}</span><span className="text-[14px] text-dim">{dayShort(s.date)}, {monthDay(s.date)}{P.partlyDone(s) ? ` · ${n} ${n === 1 ? "exercise" : "exercises"} not finished` : ""}</span></span><span className="text-dim"><Icon n="right" size={18} /></span></button></li>); })}</ul>
-        </section>
-      )}
-      <h3 className="mb-2 text-xl">Something new</h3>
+  const [src, setSrc] = useState<P.LiftChoice | null>(null);
+  const mine = P.liftChoices(app, date, todayKey());
+  const full = P.sessionsOn(app, date).length >= 2;
+  const about = ({ s, from }: P.LiftChoice) => {
+    if (from === "plan") return "In your plan, but not on your calendar this week";
+    const n = P.unfinished(s).length, day = `${dayShort(s.date)}, ${monthDay(s.date)}`;
+    return P.partlyDone(s) ? `${day} · ${n} ${n === 1 ? "exercise" : "exercises"} not finished` : s.log?.done || setsDone(s) ? `${day} · done` : day;
+  };
+  const group = (title: string, types: SessionType[]) => (
+    <section className="mt-5"><h3 className="mb-2 text-xl">{title}</h3>
       <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-        {TYPES.map((t) => (
+        {types.map((t) => (
           <li key={t}><button className="btn w-full justify-start" style={{ color: sessionColor(t) }}
             onClick={() => { store.set(P.addSession(store.get().app, date, t), `${SESSION_NAMES[t]} added to ${dayShort(date)}`); onClose(); }}>{SESSION_NAMES[t]}</button></li>
         ))}
       </ul>
-      {src && <CarrySheet src={src} start={date} onClose={() => setSrc(null)} onDone={onClose} />}
+    </section>
+  );
+  return (
+    <Sheet title={`Add to ${dayShort(date)}`} onClose={onClose}>
+      {mine.length > 0 && (
+        <section><h3 className="mb-1 text-xl">Your workouts</h3>
+          <p className="mb-2 text-[14px] text-dim">Use a whole workout or just the exercises you pick.</p>
+          <ul className="space-y-1.5">{mine.map((c) => (
+            <li key={c.from + c.s.id}><button className="flex min-h-13 w-full items-center gap-3 rounded-lg bg-raised px-3 py-1.5 text-left" onClick={() => setSrc(c)}>
+              <span className="flex-1"><span className="block text-[17px] font-medium text-lift">{nameOf(c.s)}</span><span className="text-[14px] text-dim">{about(c)}</span></span><span className="text-dim"><Icon n="right" size={18} /></span></button></li>))}</ul>
+        </section>
+      )}
+      {full ? <p className="mt-4 text-[14px] text-dim">This day already has two workouts, so exercises you pick get added to the lift that's there.</p> : <>{group("A run", TYPES.filter((t) => isRun({ type: t })))}{group("A ready-made workout, outside your plan", TYPES.filter((t) => !isRun({ type: t })))}</>}
+      {src && <CarrySheet src={src.s} start={date} offPlan={src.from === "plan"} onClose={() => setSrc(null)} onDone={onClose} />}
     </Sheet>
   );
 }

@@ -186,13 +186,26 @@ export const setsLeft = (i: LiftItem) => Math.max(0, i.sets - doneSets(i));
 /** Exercises not finished. Warm-ups don't count: few people check them off. */
 export const unfinished = (x: Session) => (x.items ?? []).filter((i) => i.block !== "prep" && setsLeft(i) > 0);
 export const partlyDone = (x: Session) => (x.items ?? []).some((i) => i.block !== "prep" && doneSets(i) > 0) && unfinished(x).length > 0;
-/** Lifts from the two weeks up to `today` that could be repeated or finished on `date`, newest first. */
-export function recentLifts(s: AppState, date: string, today: string): Session[] {
-  const from = addDays(today, -13);
-  return [addDays(today, -14), addDays(today, -7), today].flatMap((d) => weekSessions(s, weekOf(d)))
-    .filter((x) => !isRun(x) && x.type !== "mobility" && x.items?.length && x.date >= from && x.date <= today && x.date !== date)
-    .sort((a, b) => b.date.localeCompare(a.date));
+export interface LiftChoice { s: Session; from: "week" | "plan" | "earlier" }
+/**
+ * The user's own lifts, by the names they see on their calendar, to put on `date`:
+ * everything else that week, plan lifts that were swapped out or deleted, then anything older that's unfinished or not repeated since.
+ */
+export function liftChoices(s: AppState, date: string, today: string): LiftChoice[] {
+  const isLift = (x: Session) => !isRun(x) && x.type !== "mobility" && !!x.items?.length;
+  const week = weekOf(date), from = addDays(today, -13);
+  const now = weekSessions(s, week).filter(isLift);
+  const seen = new Set(now.map((x) => x.title));
+  const fresh = (x: Session) => !!x.title && !seen.has(x.title) && !!seen.add(x.title);
+  const byDate = (a: Session, b: Session) => a.date.localeCompare(b.date);
+  const { [week]: _w, ...rest } = s.weeks;
+  const plan = s.core.program ? weekSessions({ ...s, weeks: rest }, week).filter(isLift).sort(byDate).filter(fresh) : [];
+  const older = [7, 14].map((n) => addDays(today, -n)).concat(today).map(weekOf).filter((w, k, all) => w !== week && all.indexOf(w) === k)
+    .flatMap((w) => weekSessions(s, w)).filter((x) => isLift(x) && x.date >= from && x.date <= today).sort((a, b) => byDate(b, a)).filter((x) => { const f = fresh(x); return f || partlyDone(x); });
+  return [...now.filter((x) => x.date !== date).sort(byDate).map((x) => ({ s: x, from: "week" as const })), ...plan.map((x) => ({ s: x, from: "plan" as const })), ...older.map((x) => ({ s: x, from: "earlier" as const }))];
 }
+/** A lift on this day that more exercises can join. */
+export const openLift = (s: AppState, date: string) => sessionsOn(s, date).find((x) => !isRun(x) && x.type !== "mobility" && x.items && !x.log?.done);
 /**
  * Puts chosen exercises from `src` on another day: as their own workout, or added to a lift already there (`intoId`).
  * Half-finished exercises bring only the sets that are left. `take` removes those unfinished sets from `src`, so they aren't counted twice.
@@ -200,7 +213,8 @@ export function recentLifts(s: AppState, date: string, today: string): Session[]
 export function carryOver(s: AppState, src: Session, ids: string[], date: string, take: boolean, intoId?: string): AppState {
   const picked = (src.items ?? []).filter((i) => ids.includes(i.id));
   const there = sessionsOn(s, date), into = there.find((x) => x.id === intoId && x.items);
-  if (!picked.length || date === src.date || (intoId ? !into : there.length >= 2)) return s;
+  const onDay = there.some((x) => x.id === src.id);
+  if (!picked.length || onDay || (intoId ? !into : there.length >= 2)) return s;
   const items: LiftItem[] = picked.map(({ log: _l, ...i }) => ({ ...i, id: uid(), sets: setsLeft({ ...i, log: _l }) || i.sets }));
   let next = s;
   if (take) {
@@ -213,8 +227,10 @@ export function carryOver(s: AppState, src: Session, ids: string[], date: string
   }
   if (into) { const cur = sessionsOn(next, date).find((x) => x.id === into.id)!; return updateSession(next, { ...cur, items: [...cur.items!, ...items] }); }
   const whole = (src.items ?? []).every((i) => i.block === "prep" || ids.includes(i.id)) && picked.every((i) => !doneSets(i) || !setsLeft(i));
+  // Moved in one piece: keep its place in the plan, so "How was it?" still counts.
+  const moved = whole && take && !sessionsOn(next, src.date).some((y) => y.id === src.id);
   const { title, notes, block } = src;
-  const x: Session = { id: uid(), date, type: src.type, time: freeTime(there, src.time), title: title && !whole ? `${title}, the rest` : title, notes, block, items };
+  const x: Session = { id: uid(), date, type: src.type, time: freeTime(there, src.time), title: title && !whole ? `${title}, the rest` : title, notes, block, ...(moved && src.slot !== undefined ? { slot: src.slot } : {}), items };
   return setWeekSessions(next, weekOf(date), (all) => [...all, x]);
 }
 

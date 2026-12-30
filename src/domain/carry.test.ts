@@ -43,9 +43,25 @@ describe("finishing a workout another day", () => {
     let full = st; while (P.sessionsOn(full, free).length < 2) full = P.addSession(full, free, "easy");
     expect(P.carryOver(full, src, [b.id], free, true)).toBe(full);
   });
-  it("offers recent lifts only", () => {
-    const l = P.recentLifts(st, "2027-01-02", "2027-01-01");
-    expect(l.length).toBeGreaterThan(1); expect(l.every((x) => x.items?.length && x.date <= "2027-01-01")).toBe(true);
-    expect(P.recentLifts(st, lift.date, T).some((x) => x.date === lift.date)).toBe(false);
+  it("offers this week's lifts by name, before or after the day, even in week one", () => {
+    const names = P.weekSessions(base, W).filter((x) => x.items?.length && x.type !== "mobility");
+    const got = P.liftChoices(base, T, T);
+    expect(got.map((c) => c.s.title).sort()).toEqual(names.filter((x) => x.date !== T).map((x) => x.title).sort());
+    expect(got.every((c) => c.from === "week")).toBe(true);
+  });
+  it("brings back a plan lift that was replaced or deleted", () => {
+    const gone = P.deleteSession(base, lift);
+    const c = P.liftChoices(gone, free, T).find((x) => x.s.title === lift.title)!;
+    expect(c.from).toBe("plan");
+    const next = P.carryOver(gone, c.s, c.s.items!.map((i) => i.id), lift.date, false);
+    expect(P.sessionsOn(next, lift.date).some((x) => x.title === lift.title)).toBe(true);
+  });
+  it("lists each older lift once and moves an untouched one whole", () => {
+    const later = P.liftChoices(base, "2027-01-13", "2027-01-13"), titles = later.map((c) => c.s.title);
+    expect(new Set(titles).size).toBe(titles.length);
+    const next = P.carryOver(base, lift, lift.items!.map((i) => i.id), free, true);
+    expect(P.sessionsOn(next, lift.date).some((x) => x.id === lift.id)).toBe(false);
+    expect(P.sessionsOn(next, free).find((x) => x.title === lift.title)).toMatchObject({ slot: lift.slot, block: lift.block });
+    expect(total(next)).toBe(total(base));
   });
 });
