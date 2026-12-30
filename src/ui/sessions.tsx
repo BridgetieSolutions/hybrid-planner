@@ -40,6 +40,8 @@ export function SessionCard({ s, onEdit, onMove }: { s: Session; onEdit: () => v
   const actual = [log.miles && `${log.miles} mi`, log.pace && `${log.pace}/mi`, log.hr && `${log.hr} bpm`, log.cadence && `${log.cadence} spm`].filter(Boolean).join("  ·  ");
   const flags = conflictsFor([s], P.sessionsOn(app, addDays(s.date, 1)));
   const run = isRun(s);
+  // Every working set checked off. Warm-ups don't hold it back.
+  const finished = !run && setsDone(s) > 0 && P.unfinished(s).length === 0;
   return (
     <article className="overflow-hidden rounded-xl bg-panel">
       <div className="flex items-start gap-1 pt-3 pr-1 pl-4">
@@ -58,7 +60,7 @@ export function SessionCard({ s, onEdit, onMove }: { s: Session; onEdit: () => v
         <button className="btn bg-transparent px-2" onClick={onMove}><Icon n="move" size={18} />Move</button>
         <button className="btn bg-transparent px-2" onClick={onEdit}><Icon n="edit" size={18} />Edit</button>
         <button className="icon-btn text-ink" aria-label={`Share ${nameOf(s)} with a training partner`} onClick={() => void shareWorkout(s)}><Icon n="share" size={20} /></button>
-        {!run && <button className="btn ml-auto bg-ink text-ground" onClick={() => setOpen(true)}>{setsDone(s) ? "Continue" : "Start"}</button>}
+        {!run && <button className={`btn ml-auto ${finished ? "bg-greens/15 text-greens" : "bg-ink text-ground"}`} onClick={() => setOpen(true)}>{finished ? "Review" : setsDone(s) ? "Continue" : "Start"}</button>}
         {run && <button className="btn ml-auto bg-transparent px-2" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close log" : "Log run"}</button>}
       </div>
       {open && !run && <WorkoutSheet id={s.id} date={s.date} onClose={() => setOpen(false)} />}
