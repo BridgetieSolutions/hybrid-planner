@@ -101,6 +101,19 @@ describe("finishing a workout another day", () => {
     const missed = P.carryRun(ran, run, day);
     expect(P.sessionsOn(missed, lift.date).some((x) => x.id === run.id)).toBe(false); expect(P.sessionsOn(missed, day)).toHaveLength(1);
   });
+  it("offers the same named workouts to everyone, whatever plan they're on", () => {
+    const all = ["Full Body A", "Full Body B", "Full Body C", "Full Body + Carries", "Lower A", "Lower B", "Upper A", "Upper B"].sort();
+    for (const lifts of [2, 3, 4]) {
+      const s = P.startProgram(P.initialState(), { ...me, lifts, runs: 2 }, W, W);
+      const lib = P.libraryChoices(s, T, T), mine = P.liftChoices(s, T, T), there = P.sessionsOn(s, T);
+      expect([...lib, ...mine].map((c) => c.s.title).concat(there.filter((x) => x.items && x.type !== "mobility").map((x) => x.title)).filter((v, i, a) => a.indexOf(v) === i).sort()).toEqual(all);
+      expect(lib.every((c) => c.s.items!.length > 3)).toBe(true);
+      const c = lib[0], day = ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"].find((d) => !P.sessionsOn(s, d).length)!;
+      const next = P.carryOver(s, c.s, c.s.items!.map((i) => i.id), day), got = P.sessionsOn(next, day);
+      expect(got).toHaveLength(1); expect(got[0].title).toBe(c.s.title); expect(got[0].items!.every((i) => !i.from)).toBe(true);
+      for (const x of P.weekSessions(s, W)) expect(P.weekSessions(next, W)).toContainEqual(x); // nothing already saved changes
+    }
+  });
   it("ignores the sample schedule from before the plan started", () => {
     expect(P.pickUp(base, W, W)).toBeNull();
     expect(P.liftChoices(base, W, W).some((c) => c.from === "earlier")).toBe(false);

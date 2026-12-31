@@ -61,7 +61,7 @@ export const TOPICS: Topic[] = [
   ] },
   { title: "When life gets in the way", go: { tab: "week", at: "week-row", label: "Move a workout" }, tips: [
     "Ran out of time mid-lift? Open it and tap **Finish the rest another day**. Only what's left goes over. The original stays as is.",
-    "To do a workout on another day, go to that day and tap **Add session**. Your last unfinished one is at the top.",
+    "To do a workout on another day, go to that day and tap **Add session**. Unfinished work is at the top, then all your workouts.",
     "Move it, don't skip it. Tap **Move** on a workout and your meals update to match.",
     "If the week is packed, keep the long run and your main lifts. Drop the small stuff.",
     "Don't cram two missed days into one.",
@@ -83,7 +83,7 @@ export const TOPICS: Topic[] = [
   { title: "Keeping your data safe", go: { tab: "food", at: "foods", label: "Go to Foods" }, tips: [
     "Everything is stored on this phone, not in an account. Deleting the app can erase it.",
     "On Foods, open **Settings** and tap **Export JSON** now and then. That file restores everything.",
-    "To get the newest version, close the app fully and open it again. Your data stays.",
+    "The app updates itself when you open it. To be sure, tap **Check for an update** in Settings. Your data stays.",
   ] },
 ];
 

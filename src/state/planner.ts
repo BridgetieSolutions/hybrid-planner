@@ -9,7 +9,7 @@ import { dayTargets, inUnit, suggestPortions } from "../domain/portions";
 import type { SharedWorkout } from "../domain/share";
 import { easyHr, mediumHr } from "../domain/body";
 import { RELATED, RELATED_CUT, canMax, e1rm, type KnownMax, type PastLift } from "../domain/loads";
-import { buildProgram, locate, prescribe, programSessions, starterItems } from "../domain/program";
+import { buildProgram, libraryDays, locate, prescribe, programSessions, starterItems } from "../domain/program";
 import { isRun } from "../domain/engine";
 import type { Amount, AppState, Combo, CoreData, DayPicks, Exercise, Feel, Food, LiftItem, LiftType, MaxEntry, MacroSlot, Macro, Pick, Profile, Session, SessionType, TimeSlot, WeekData, WindowId } from "../domain/types";
 
@@ -194,7 +194,7 @@ export function stillOpen(s: AppState, x: Session): LiftItem[] {
 const runCarried = (s: AppState, x: Session) => Object.values(s.weeks).some((w) => w.sessions?.some((y) => y.from === x.id));
 /** Weeks before the plan began show a sample schedule. Only count those workouts if they were really logged. */
 const real = (s: AppState, x: Session) => logged(x) || (!!s.core.program && x.date >= s.core.program.start);
-export interface LiftChoice { s: Session; from: "week" | "plan" | "earlier" }
+export interface LiftChoice { s: Session; from: "week" | "plan" | "earlier" | "library" }
 /**
  * The user's own lifts, by the names they see on their calendar, to put on `date`:
  * everything else that week, plan lifts that were swapped out or deleted, then anything older that's unfinished or not repeated since.
@@ -241,6 +241,15 @@ export function carryRun(s: AppState, x: Session, date: string): AppState {
   const { log: _l, slot: _s, id: _i, ...rest } = x;
   return setWeekSessions(s, weekOf(date), (all) => [...all, { ...rest, id: uid(), date, miles: left, time: freeTime(there, x.time), from: x.id }]);
 }
+/** Named workouts from every kind of plan that aren't already in the user's own lists. */
+export function libraryChoices(s: AppState, date: string, today: string): LiftChoice[] {
+  const p = s.core.profile;
+  if (!p) return [];
+  const g = s.core.program, at = g && locate(g, weekOf(date)), b = at ? g!.blocks[at.block] : undefined;
+  const have = new Set([...liftChoices(s, date, today).map((c) => c.s.title), ...sessionsOn(s, date).map((x) => x.title)]);
+  return libraryDays(p, b?.kind ?? "build", at?.block ?? 0).filter((d) => !have.has(d.name))
+    .map((d) => ({ from: "library" as const, s: { id: `lib-${d.name}`, date, type: d.type, time: "AM" as const, title: d.name, ...(at ? { block: at.block } : {}), items: d.items.map((i) => (["main", "secondary", "accessory"].includes(i.block) ? { ...i, left: 2 } : i)) } }));
+}
 /** A lift on this day that more exercises can join. */
 export const openLift = (s: AppState, date: string) => sessionsOn(s, date).find((x) => !isRun(x) && x.type !== "mobility" && x.items && !x.log?.done);
 /**
@@ -252,7 +261,8 @@ export function carryOver(s: AppState, src: Session, ids: string[], date: string
   const picked = (src.items ?? []).filter((i) => ids.includes(i.id));
   const there = sessionsOn(s, date), into = there.find((x) => x.id === intoId && x.items);
   if (!picked.length || there.some((x) => x.id === src.id) || (intoId ? !into : there.length >= 2)) return s;
-  const items: LiftItem[] = picked.map((i) => { const { log: _l, from: _f, ...rest } = i; return { ...rest, id: uid(), sets: setsLeft(i) || i.sets, ...(setsLeft(i) ? { from: { s: src.id, i: i.id, date: src.date } } : {}) }; });
+  const real = sessionsOn(s, src.date).some((x) => x.id === src.id); // a library or off-calendar workout has no day to point back to
+  const items: LiftItem[] = picked.map((i) => { const { log: _l, from: _f, ...rest } = i; return { ...rest, id: uid(), sets: setsLeft(i) || i.sets, ...(real && setsLeft(i) ? { from: { s: src.id, i: i.id, date: src.date } } : {}) }; });
   const whole = (src.items ?? []).every((i) => i.block === "prep" || ids.includes(i.id)) && picked.every((i) => !doneSets(i) || !setsLeft(i));
   const moved = move && whole && !logged(src);
   if (moved) for (const i of items) delete i.from;

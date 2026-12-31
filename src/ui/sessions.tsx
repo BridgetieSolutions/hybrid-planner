@@ -190,12 +190,19 @@ export function AddSheet({ date, onClose }: { date: string; onClose: () => void 
   const [src, setSrc] = useState<P.LiftChoice | null>(null);
   const top = P.pickUp(app, date, todayKey());
   const mine = P.liftChoices(app, date, todayKey()).filter((c) => c.s.id !== top?.s.id);
+  const more = P.libraryChoices(app, date, todayKey());
   const full = P.sessionsOn(app, date).length >= 2;
   const about = ({ s, from }: P.LiftChoice) => {
+    if (from === "library") return `${(s.items ?? []).filter((i) => i.block !== "prep").slice(0, 3).map((i) => P.exerciseOf(app, i.ex).name).join(", ")}...`;
     if (from === "plan") return "In your plan, but not on your calendar this week";
     const n = P.unfinished(s).length, day = `${dayShort(s.date)}, ${monthDay(s.date)}`;
     return P.partlyDone(s) ? `${day} · ${n} ${n === 1 ? "exercise" : "exercises"} not finished` : s.log?.done || setsDone(s) ? `${day} · done` : day;
   };
+  const rows = (xs: P.LiftChoice[]) => (
+    <ul className="space-y-1.5">{xs.map((c) => (
+      <li key={c.from + c.s.id}><button className="flex min-h-13 w-full items-center gap-3 rounded-lg bg-raised px-3 py-1.5 text-left" onClick={() => setSrc(c)}>
+        <span className="flex-1"><span className="block text-[17px] font-medium text-lift">{nameOf(c.s)}</span><span className="text-[14px] text-dim">{about(c)}</span></span><span className="text-dim"><Icon n="right" size={18} /></span></button></li>))}</ul>
+  );
   const group = (title: string, types: SessionType[]) => (
     <section className="mt-5"><h3 className="mb-2 text-xl">{title}</h3>
       <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -212,13 +219,13 @@ export function AddSheet({ date, onClose }: { date: string; onClose: () => void 
       {mine.length > 0 && (
         <section><h3 className="mb-1 text-xl">{top ? "Your other workouts" : "Your workouts"}</h3>
           <p className="mb-2 text-[14px] text-dim">Use a whole workout or just the exercises you pick.</p>
-          <ul className="space-y-1.5">{mine.map((c) => (
-            <li key={c.from + c.s.id}><button className="flex min-h-13 w-full items-center gap-3 rounded-lg bg-raised px-3 py-1.5 text-left" onClick={() => setSrc(c)}>
-              <span className="flex-1"><span className="block text-[17px] font-medium text-lift">{nameOf(c.s)}</span><span className="text-[14px] text-dim">{about(c)}</span></span><span className="text-dim"><Icon n="right" size={18} /></span></button></li>))}</ul>
+          {rows(mine)}
         </section>
       )}
-      {full ? <p className="mt-4 text-[14px] text-dim">This day already has two workouts, so exercises you pick get added to the lift that's there.</p> : <>{group("A run", TYPES.filter((t) => isRun({ type: t })))}{group("A ready-made workout, outside your plan", TYPES.filter((t) => !isRun({ type: t })))}</>}
-      {src && <CarrySheet src={src.s} start={date} offPlan={src.from === "plan"} onClose={() => setSrc(null)} onDone={onClose} />}
+      {more.length > 0 && <section className="mt-5"><h3 className="mb-1 text-xl">Workouts from other plans</h3>
+        <p className="mb-2 text-[14px] text-dim">Built for your equipment and time. Everyone has these.</p>{rows(more)}</section>}
+      {full ? <p className="mt-4 text-[14px] text-dim">This day already has two workouts, so exercises you pick get added to the lift that's there.</p> : <>{group("A run", TYPES.filter((t) => isRun({ type: t })))}{group(more.length ? "Mobility" : "A ready-made workout", TYPES.filter((t) => !isRun({ type: t }) && (!more.length || t === "mobility")))}</>}
+      {src && <CarrySheet src={src.s} start={date} offPlan={src.from === "plan" || src.from === "library"} onClose={() => setSrc(null)} onDone={onClose} />}
     </Sheet>
   );
 }

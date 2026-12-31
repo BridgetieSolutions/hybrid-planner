@@ -5,6 +5,7 @@ import tailwind from "@tailwindcss/vite";
 // `--mode single` inlines everything so scripts/single-file.mjs can emit one HTML page.
 export default defineConfig(({ mode }) => ({
   base: "./",
+  define: { __BUILT__: JSON.stringify(new Date().toISOString()) },
   plugins: [react(), tailwind()],
   build:
     mode === "single"

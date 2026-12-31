@@ -31,7 +31,7 @@ export function CarrySheet({ src, start, offPlan, onClose, onDone }: { src: Sess
   };
   return (
     <Sheet title={nameOf(src)} onClose={onClose}>
-      <p className="mb-2 text-[15px] text-dim">{offPlan ? "From your plan" : `From ${dayShort(src.date)}, ${monthDay(src.date)}`}. {partly ? "What you didn't finish is picked for you, and that day stays as it is." : "Uncheck anything you don't want."}</p>
+      <p className="mb-2 text-[15px] text-dim">{src.id.startsWith("lib-") ? "Built for you" : offPlan ? "From your plan" : `From ${dayShort(src.date)}, ${monthDay(src.date)}`}. {partly ? "What you didn't finish is picked for you, and that day stays as it is." : "Uncheck anything you don't want."}</p>
       <ul className="mb-4 divide-y divide-line rounded-lg bg-raised">
         {items.map((i) => { const left = P.setsLeft(i), name = P.exerciseOf(app, i.ex).name, on = ids.includes(i.id); return (
           <li key={i.id} className="flex min-h-12 items-center pl-1"><Check square on={on} label={name} onClick={() => toggle(i.id)} />

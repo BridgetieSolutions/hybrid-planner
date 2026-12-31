@@ -344,6 +344,12 @@ export function starterItems(type: LiftType, p: Profile | null): LiftItem[] {
   return buildDay({ lower: "lowerA", upper: "upperA", full: "mixed" }[type], base, "build", 0, new Set()).items.map((i) => (["main", "secondary", "accessory"].includes(i.block) ? { ...i, left: 2 } : i));
 }
 
+const LIBRARY = [["fullA", "fullB", "fullC"], ["lowerA", "lowerB"], ["upperA", "upperB"], ["mixed"]];
+/** Every named lift day any plan can use, built for this person's equipment, time and limits. Same names on everyone's phone. */
+export function libraryDays(p: Profile, kind: BlockKind, blockIdx = 0): LiftDay[] {
+  return LIBRARY.flatMap((group) => { const used = new Set<string>(); return group.map((k) => buildDay(k, p, kind, blockIdx, used)); });
+}
+
 /** The program's sessions for one calendar week. `feel` holds earlier answers in this block, per lift day. */
 export function programSessions(g: Program, p: Profile, week: string, feel: (block: number, day: number) => Feel[] = () => []): Session[] | null {
   const at = locate(g, week);

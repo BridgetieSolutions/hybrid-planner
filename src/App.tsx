@@ -19,6 +19,7 @@ import { readShare, type SharedWorkout } from "./domain/share";
 import { WorkoutSheet } from "./ui/workout";
 import { GuideSheet, type Go } from "./ui/guide";
 import { Grocery } from "./ui/grocery";
+import { UpdateBar, VersionRow, useUpdate } from "./ui/update";
 import { proteinRange } from "./domain/body";
 
 type Tab = "today" | "week" | "plan" | "food" | "cart";
@@ -70,6 +71,7 @@ export default function App() {
   };
   const replay = () => { close(); store.set(P.patchCore(store.get().app, { tourDone: false })); };
   const touring = !app.core.tourDone;
+  const update = useUpdate(!modal && !incoming && !landing && !install && !setup && app.core.setupDone && !touring);
   const endTour = useCallback((to?: Tab) => { store.set(P.patchCore(store.get().app, { tourDone: true })); setTab(to ?? "today"); window.scrollTo(0, 0); }, []);
   if (landing && incoming) return <SharedLanding w={incoming} link={link.current} onInstall={() => { setLanding(false); setInstall(true); doneIncoming(); }} onHere={() => { setLanding(false); setInstall(false); }} />;
   if (install) return <InstallGuide onContinue={() => setInstall(false)} />;
@@ -77,6 +79,7 @@ export default function App() {
   return (
     <>
       <main className="mx-auto max-w-5xl" style={{ paddingLeft: "max(16px, env(safe-area-inset-left, 0px))", paddingRight: "max(16px, env(safe-area-inset-right, 0px))", paddingTop: 12, paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 96px)" }}>
+        {update && !touring && <UpdateBar next={update} />}
         {tab === "today" && <Today date={date} today={today} setDate={setDate} open={setModal} setTab={setTab} take={setIncoming} />}
         {tab === "week" && <Week week={week} setWeek={setWeek} today={today} open={setModal} goDay={goDay} />}
         {tab === "plan" && <PlanTab today={today} setup={() => { setSetup(true); window.scrollTo(0, 0); }} openLift={(s) => setModal({ kind: "lift", s })} />}
@@ -357,6 +360,7 @@ function DataSheet({ onClose, guide }: { onClose: () => void; guide: () => void 
       }} />
       <p role="status" className="mt-3 text-[15px]">{msg}</p>
       <Brand />
+      <VersionRow />
     </Sheet>
   );
 }

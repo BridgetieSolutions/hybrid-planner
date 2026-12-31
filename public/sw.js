@@ -20,6 +20,7 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => {
 self.addEventListener("fetch", (e) => {
   const { request } = e;
   if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
+  if (new URL(request.url).searchParams.has("v")) return; // version check: always ask the server
   const save = async (res) => { if (res.ok) (await caches.open(CACHE)).put(request, res.clone()); return res; };
   e.respondWith(request.url.includes("/assets/")
     ? caches.match(request).then((hit) => hit || fetch(request).then(save))
